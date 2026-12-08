@@ -75,9 +75,9 @@ sealed partial class Game
         if(name.Length==0){newWorldStatus="Give your world a name.";return;}
         if(!TryCreationSeed(worldSeedInput.Text,out int seed)){newWorldStatus="Use a seed from -2147483648 to 2147483647, or leave it blank.";return;}
         loadingWorldName=name;
-        bool classic=classicTerrain;var hotbar=palette.Hotbar.ToArray();
+        bool classic=classicTerrain;var mode=newWorldMode;var hotbar=palette.Hotbar.ToArray();
         QueueWorldLaunch(()=>{
-            var created=worldLibrary.Create(name,seed,classic,hotbar);
+            var created=worldLibrary.Create(name,seed,classic,hotbar,mode);
             return new(created.Entry,created.World,created.World.Spawn(),MathF.PI,-.18f,true);
         });
     }
@@ -104,7 +104,7 @@ sealed partial class Game
                 var opened=task.GetAwaiter().GetResult();preparingLaunch=opened;
                 world=opened.World;activeEntry=opened.Entry;activeSavePath=worldLibrary.GetSavePath(opened.Entry);
                 palette.Blocks=world.Registries.Blocks;feet=opened.Position;yaw=opened.Yaw;pitch=opened.Pitch;
-                player.VerticalVelocity=0;player.Flying=false;previousFeet=feet;preparingWorld=true;
+                player.VerticalVelocity=0;player.Flying=false;vitals.Reset(world.PlayerHealth);previousFeet=feet;preparingWorld=true;
                 starterCircuitPending=opened.Created;SyncHotbar();
             }catch(Exception e){FailWorldLaunch(e);}
         }

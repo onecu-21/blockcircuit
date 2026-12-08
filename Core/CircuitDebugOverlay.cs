@@ -25,7 +25,7 @@ sealed partial class Game
         int height=Raylib.GetScreenHeight(),width=Raylib.GetScreenWidth();
         int y=debugOverlay?365:175;
         Raylib.DrawRectangle(20,y,345,151,ink);
-        Raylib.DrawText("CIRCUITS  /  F4",34,y+12,17,accent);
+        Ui.Text("CIRCUITS  /  F4",34,y+12,17,accent);
         string targetText=target is {} t&&world.Circuits.GetNetworkId(t.Hit) is {} network?
             $"Network {network} | signal {world.Power.GetValueOrDefault(t.Hit)} / 15":"Aim at a wire, lever, or lamp.";
         string[] lines=
@@ -35,7 +35,7 @@ sealed partial class Game
             $"Pending events {world.Circuits.PendingEventCount}",targetText,
             $"Undo {world.UndoCount}  /  Redo {world.RedoCount}"
         ];
-        for(int i=0;i<lines.Length;i++)Raylib.DrawText(lines[i],34,y+39+i*19,13,Color.White);
+        for(int i=0;i<lines.Length;i++)Ui.Text(lines[i],34,y+39+i*19,13,Color.White);
         var camera=new Camera3D{Position=CurrentEye(),Target=CurrentEye()+Forward,Up=Vector3.UnitY,FovY=settings.FieldOfView,Projection=CameraProjection.Perspective};
         int labels=0;
         foreach(var cell in world.Circuits.Cells)
@@ -45,7 +45,7 @@ sealed partial class Game
             var screen=Raylib.GetWorldToScreen(point,camera);
             if(screen.X<10||screen.X>width-30||screen.Y<10||screen.Y>height-100)continue;
             string text=world.Power.GetValueOrDefault(cell).ToString();
-            Raylib.DrawRectangle((int)screen.X-8,(int)screen.Y-5,26,23,ink);Raylib.DrawText(text,(int)screen.X-3,(int)screen.Y,13,accent);labels++;
+            Raylib.DrawRectangle((int)screen.X-8,(int)screen.Y-5,26,23,ink);Ui.Text(text,(int)screen.X-3,(int)screen.Y,13,accent);labels++;
         }
     }
 }

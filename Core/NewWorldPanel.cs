@@ -4,6 +4,7 @@ using BlockCircuit;
 sealed partial class Game
 {
     bool newWorldOpen,classicTerrain;
+    GameMode newWorldMode=GameMode.Creative;
     string newWorldStatus="";
     void OpenNewWorld()
     {
@@ -28,17 +29,24 @@ sealed partial class Game
         Raylib.DrawRectangle(x+creationTab*(half+12),134,half,3,Color.White);
         Raylib.DrawRectangle(x-18,151,width+36,h-285,new Color(16,20,26,170));
         if(creationTab==0){
-            Raylib.DrawText("World Name",x,180,18,Color.White);
+            Ui.Text("World Name",x,180,18,Color.White);
             MenuTextField("worldName",new(x,211,width,43),worldNameInput,64);
-            Raylib.DrawText("Game Mode: Sandbox",x,289,21,Color.White);
-            DrawTextFit("Build, mine, craft and explore. Double Space lets you fly.",x,326,16,width,new Color(202,209,215,255));
-            DrawTextFit("Each world keeps its own terrain, inventory and progress.",x,370,16,width,new Color(202,209,215,255));
+            Ui.Text("Game Mode",x,289,18,Color.White);
+            int third=(width-24)/3;
+            foreach(var mode in new[]{GameMode.Creative,GameMode.Survival,GameMode.Adventure})
+                if(MenuButton(new(x+((int)mode-1)*(third+12),320,third,42),mode.ToString()))newWorldMode=mode;
+            Raylib.DrawRectangleLinesEx(new(x+((int)newWorldMode-1)*(third+12),320,third,42),2,new Color(245,232,166,255));
+            DrawTextFit(newWorldMode switch{
+                GameMode.Survival=>"Start empty-handed, gather and craft. Falls and drowning hurt.",
+                GameMode.Adventure=>"Explore and use levers. Blocks cannot be broken or placed.",
+                _=>"Unlimited blocks and instant mining. Double Space lets you fly."},x,379,16,width,new Color(202,209,215,255));
+            DrawTextFit("Each world keeps its own terrain, inventory and progress.",x,413,16,width,new Color(202,209,215,255));
         }else{
-            Raylib.DrawText("Seed for World Generation",x,180,18,Color.White);
+            Ui.Text("Seed for World Generation",x,180,18,Color.White);
             MenuTextField("worldSeed",new(x,211,width-132,43),worldSeedInput,32,"Leave blank for a random seed");
             if(MenuButton(new(x+width-120,211,120,43),"Random")){worldSeedInput.Text=((int)Random.Shared.NextInt64(int.MinValue,(long)int.MaxValue+1)).ToString();menuTextFocus="worldSeed";}
             DrawTextFit("Use the same seed and terrain type to start from the same landscape.",x,270,15,width,new Color(202,209,215,255));
-            Raylib.DrawText("World Type",x,316,18,Color.White);
+            Ui.Text("World Type",x,316,18,Color.White);
             if(MenuButton(new(x,350,half,42),"Natural"))classicTerrain=false;
             if(MenuButton(new(x+half+12,350,half,42),"Classic"))classicTerrain=true;
             Raylib.DrawRectangleLinesEx(new(x+(classicTerrain?half+12:0),350,half,42),2,new Color(245,232,166,255));

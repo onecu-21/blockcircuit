@@ -13,6 +13,8 @@ public sealed record ChunkWorldManifest(int Version, string Generation, int Seed
 {
     public bool IsStreaming { get; init; }
     public int GenerationVersion { get; init; } = 2;
+    public GameMode Mode { get; init; }
+    public int Health { get; init; } = Vitals.MaximumHealth;
     public ColumnCoord[]? KnownColumns { get; init; } = [];
     public FallingBlockSaveState? FallingBlocks { get; init; }
     public InventorySaveState? ItemInventory { get; init; }
@@ -125,7 +127,7 @@ public static class ChunkSaveStore
             }
             var manifest = new ChunkWorldManifest(4, Guid.NewGuid().ToString("N"), world.Seed, world.TerrainVersion,
                 world.TickCount, position, yaw, pitch, counts, references.ToArray())
-            { IsStreaming = world.IsStreaming, GenerationVersion = world.GenerationVersion,
+            { IsStreaming = world.IsStreaming, GenerationVersion = world.GenerationVersion, Mode = world.Mode, Health = world.PlayerHealth,
                 KnownColumns = world.KnownColumns.ToArray(), FallingBlocks = world.FallingBlocks.Capture(), ItemInventory = world.CaptureInventory(), NetworkPlayers = world.CaptureNetworkPlayers() };
             checkpoint?.Invoke(SaveCheckpoint.ChunksWritten);
             string text = JsonSerializer.Serialize(manifest, Options);
@@ -191,10 +193,11 @@ public static class ChunkSaveStore
             ?? throw new InvalidDataException("Empty chunk manifest.");
         World.ValidatePlayer(manifest.Position, manifest.Yaw, manifest.Pitch, manifest.IsStreaming);
         if (manifest.Version != 4 || manifest.Generation is null || !Guid.TryParseExact(manifest.Generation, "N", out _) ||
-            manifest.TerrainVersion is not (0 or 1 or 2) || manifest.TickCount < 0 || manifest.Counts is null ||
+            manifest.TerrainVersion is not (0 or 1 or 2 or 3) || manifest.TickCount < 0 || manifest.Counts is null ||
             manifest.Chunks is null || manifest.Chunks.Length > 1000000)
             throw new InvalidDataException("Invalid chunk manifest.");
-        if (manifest.GenerationVersion != 2 || manifest.KnownColumns is null || manifest.KnownColumns.Distinct().Count() != manifest.KnownColumns.Length || manifest.KnownColumns.Any(c => !new ChunkCoord(c.X, 0, c.Z).IsValid)) throw new InvalidDataException("Invalid streaming metadata.");
+        if (manifest.GenerationVersion is not (2 or 3) || manifest.KnownColumns is null || manifest.KnownColumns.Distinct().Count() != manifest.KnownColumns.Length || manifest.KnownColumns.Any(c => !new ChunkCoord(c.X, 0, c.Z).IsValid)) throw new InvalidDataException("Invalid streaming metadata.");
+        World.RequireModeState(manifest.Mode, manifest.Health);
         FallingBlockSystem.ValidateState(manifest.FallingBlocks);
         var coordinates = new HashSet<ChunkCoord>();
         foreach (var entry in manifest.Chunks)
@@ -226,6 +229,7 @@ public static class ChunkSaveStore
                 if (world.Registries.Blocks.TryGetBlock(new(pair.Key), out var block)) loadedInventory[(int)block] = pair.Value;
                 else missingCounts.Add(pair.Key, pair.Value);
             world.InstallState(new ChunkManager(world.Registries.Blocks), [], loadedInventory, missingCounts, [], manifest.Seed, manifest.TerrainVersion, manifest.TickCount);
+            world.Mode = manifest.Mode; world.PlayerHealth = manifest.Health;
             world.RestoreInventory(manifest.ItemInventory);
         world.RestoreNetworkPlayers(manifest.NetworkPlayers);
             var knownColumns = manifest.KnownColumns!.ToHashSet();
@@ -290,6 +294,7 @@ public static class ChunkSaveStore
             if (world.Registries.Blocks.TryGetBlock(new(pair.Key), out var block)) inventory[(int)block] = pair.Value;
             else missing.Add(pair.Key, pair.Value);
         world.InstallState(manager, payloads, inventory, missing, switches, manifest.Seed, manifest.TerrainVersion, manifest.TickCount);
+        world.Mode = manifest.Mode; world.PlayerHealth = manifest.Health;
         world.RestoreInventory(manifest.ItemInventory);
         world.RestoreNetworkPlayers(manifest.NetworkPlayers);
         world.Chunks.MarkAllSaved();

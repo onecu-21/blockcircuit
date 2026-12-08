@@ -15,7 +15,7 @@ public sealed partial class World
     public const float MaximumPlayerCoordinate = 1_000_000f;
     public bool IsStreaming { get; private set; }
     internal WorldStreamer? ActiveStreamer { get; set; }
-    public int GenerationVersion { get; internal set; } = StreamingTerrainGenerator.Version;
+    public int GenerationVersion { get; internal set; } = StreamingTerrainGenerator.PreviousVersion;
     public FallingBlockSystem FallingBlocks { get; }
     internal readonly HashSet<ColumnCoord> KnownColumns = [];
     internal readonly HashSet<ColumnCoord> AvailableColumns = [];
@@ -25,13 +25,14 @@ public sealed partial class World
     public static World CreateStreaming(int seed = 2026, GameRegistries? registries = null)
     {
         var world = new World(false, seed, registries: registries);
-        world.TerrainVersion = StreamingTerrainGenerator.Version;
+        world.TerrainVersion = world.GenerationVersion = StreamingTerrainGenerator.Version;
         world.EnableStreaming();
         return world;
     }
     internal void BuildStarterCircuit()
     {
-        if (Enumerable.Range(18, 7).Any(x => Get(new(x, 10, 18)) != Block.Air || !Solid(new(x, 9, 18)))) return;
+        int y = GroundLevel;
+        if (Enumerable.Range(18, 7).Any(x => Get(new(x, y, 18)) != Block.Air || !Solid(new(x, y - 1, 18)))) return;
         CreateDemoCircuit(); RecomputePower();
     }
     public void EnableStreaming()
@@ -112,7 +113,7 @@ public sealed partial class World
     internal void CopyMetadataFrom(World source)
     {
         Seed = source.Seed; TerrainVersion = source.TerrainVersion; TickCount = source.TickCount;
-        IsStreaming = source.IsStreaming; GenerationVersion = source.GenerationVersion;
+        IsStreaming = source.IsStreaming; GenerationVersion = source.GenerationVersion; Mode = source.Mode; PlayerHealth = source.PlayerHealth;
         Inventory = source.Inventory.ToArray();
         unknownInventory.Clear(); foreach (var pair in source.unknownInventory) unknownInventory.Add(pair.Key, pair.Value);
         RestoreInventory(source.CaptureInventory());

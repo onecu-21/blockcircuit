@@ -186,6 +186,7 @@ public static class LegacyBlockIds
         "blockcircuit:red_glass",
         "blockcircuit:black_glass",
         "blockcircuit:crafting_table",
+        "blockcircuit:water",
     ];
     public static ContentId GetPersistentId(int legacyId) => (uint)legacyId < Names.Length
         ? new(Names[legacyId]) : throw new ArgumentOutOfRangeException(nameof(legacyId));

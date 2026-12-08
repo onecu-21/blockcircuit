@@ -29,13 +29,19 @@ sealed partial class Game
             position = CameraRig.ResolvePosition(world, eye, offset);
             look = -offset;
         }
+        else
+        {
+            var right = Vector3.Normalize(new(-Forward.Z, 0, Forward.X));
+            var bob = view.BobOffset;
+            position += right * bob.X + Vector3.UnitY * (bob.Y + view.EyeHeight - player.EyeHeight);
+        }
         perspectiveCameraPosition = position;
         return new Camera3D
         {
             Position = position,
             Target = position + look,
             Up = Vector3.UnitY,
-            FovY = settings.FieldOfView,
+            FovY = settings.FieldOfView * view.FovScale,
             Projection = CameraProjection.Perspective
         };
     }

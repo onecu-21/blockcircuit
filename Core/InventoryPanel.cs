@@ -17,8 +17,8 @@ sealed partial class Game
     void PickBlock(Block block)
     {
         if(world.Items is null){palette.Assign(block);return;}
-        if(block is Block.Air or Block.Bedrock||!world.Items.AssignHotbar(world.Registries.Blocks.GetId(block),palette.SelectedSlot))Notice("No owned stack or free space for this block.");
-        if(NetworkClientActive&&block is not (Block.Air or Block.Bedrock))SubmitClient(new(NetCommandKind.Assign){Item=world.Registries.Blocks.GetId(block).ToString(),Slot=palette.SelectedSlot});
+        if(!BlockCatalog.IsItem(block)||!(world.InfiniteBlocks?world.Items.Grant(world.Registries.Blocks.GetId(block),palette.SelectedSlot):world.Items.AssignHotbar(world.Registries.Blocks.GetId(block),palette.SelectedSlot)))Notice("No owned stack or free space for this block.");
+        if(NetworkClientActive&&BlockCatalog.IsItem(block))SubmitClient(new(NetCommandKind.Assign){Item=world.Registries.Blocks.GetId(block).ToString(),Slot=palette.SelectedSlot});
         SyncHotbar();
     }
     void OpenCrafting(Cell bench)
@@ -34,7 +34,7 @@ sealed partial class Game
         if(world.Registries.Blocks.TryGetBlock(stack.Id,out var block))renderer.DrawIcon(block,x,y,size,world.Registries.Blocks);
         else{
             Raylib.DrawRectangle(x+size/3,y+3,Math.Max(4,size/5),size-6,new Color(187,143,85,255));
-            if(!world.Registries.Items.TryGetRuntimeId(stack.Id,out _))Raylib.DrawText("?",x+8,y+6,20,accent);
+            if(!world.Registries.Items.TryGetRuntimeId(stack.Id,out _))Ui.Text("?",x+8,y+6,20,accent);
         }
     }
     void DrawPalette()
@@ -49,20 +49,20 @@ sealed partial class Game
         var bag=world.Items!;var r=PaletteRect;int x=(int)r.X,y=(int)r.Y,w=(int)r.Width,h=(int)r.Height;
         Raylib.DrawRectangle(0,0,Raylib.GetScreenWidth(),Raylib.GetScreenHeight(),new Color(9,16,24,210));
         Raylib.DrawRectangleRec(r,ink);Raylib.DrawRectangle(x,y,4,h,accent);
-        Raylib.DrawText("INVENTORY",x+24,y+20,28,Color.White);
-        Raylib.DrawText("36 slots / 9 hotbar",x+25,y+55,14,muted);
+        Ui.Text("INVENTORY",x+24,y+20,28,Color.White);
+        Ui.Text("36 slots / 9 hotbar",x+25,y+55,14,muted);
         if(Button(new(x+w-231,y+20,125,35),"LIBRARY")){libraryView=true;inventoryGesture.Cancel();return;}
         if(Button(new(x+w-99,y+20,76,35),"CLOSE")){ToggleInventory();return;}
         int cell=50,gridX=x+25,craftY=y+106;
-        Raylib.DrawText(craftingSize==3?"CRAFTING TABLE  3 x 3":"PERSONAL CRAFTING  2 x 2",gridX,y+83,14,accent);
+        Ui.Text(craftingSize==3?"CRAFTING TABLE  3 x 3":"PERSONAL CRAFTING  2 x 2",gridX,y+83,14,accent);
         ItemSlot? hovered=null;ItemStack? hoverStack=null;
         void Slot(ItemSlot slot,int sx,int sy){
             var box=new Rectangle(sx,sy,46,46);bool over=Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(),box);
             Raylib.DrawRectangleRec(box,over?new Color(56,74,84,255):tileColor);
             var stack=bag.Get(slot);DrawItem(stack,sx+8,sy+4);
-            if(stack is not null)Raylib.DrawText(stack.Count.ToString(),sx+27,sy+32,12,Color.White);
+            if(stack is not null)Ui.Text(stack.Count.ToString(),sx+27,sy+32,12,Color.White);
             if(slot.Area==ItemArea.Storage&&slot.Index<9){
-                Raylib.DrawText((slot.Index+1).ToString(),sx+3,sy+3,10,muted);
+                Ui.Text((slot.Index+1).ToString(),sx+3,sy+3,10,muted);
                 if(slot.Index==palette.SelectedSlot)Raylib.DrawRectangleLinesEx(box,2,accent);
             }
             if(over){hovered=slot;hoverStack=stack;Raylib.DrawRectangleLinesEx(box,1,accent);}
@@ -71,10 +71,10 @@ sealed partial class Game
         for(int i=0;i<craftingSize*craftingSize;i++)Slot(new(area,i),gridX+i%craftingSize*cell,craftY+i/craftingSize*cell);
         var match=BenchAvailable()?recipeBook.Find(bag,craftingSize):null;
         var resultRect=new Rectangle(gridX+205,craftY+38,64,64);
-        Raylib.DrawText(">",gridX+170,craftY+55,25,accent);
+        Ui.Text(">",gridX+170,craftY+55,25,accent);
         Raylib.DrawRectangleRec(resultRect,tileColor);
         DrawItem(match?.Result,(int)resultRect.X+16,(int)resultRect.Y+7);
-        if(match is not null)Raylib.DrawText(match.Result.Count.ToString(),(int)resultRect.X+44,(int)resultRect.Y+46,14,accent);
+        if(match is not null)Ui.Text(match.Result.Count.ToString(),(int)resultRect.X+44,(int)resultRect.Y+46,14,accent);
         bool resultHover=Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(),resultRect);
         bool shift=Raylib.IsKeyDown(KeyboardKey.LeftShift)||Raylib.IsKeyDown(KeyboardKey.RightShift);
         bool inventoryInputReady=!NetworkClientActive||multiplayerClient!.Ready;
@@ -90,9 +90,9 @@ sealed partial class Game
         DrawTextFit("Shift+result: craft all that fit",instructions,y+187,14,w-555,Color.White);
         DrawTextFit("Q: drop one   Ctrl+Q: drop stack",instructions,y+213,14,w-555,accent);
         DrawTextFit($"Legacy reserve: {bag.Reserve.Count} item types (LIBRARY)",instructions,y+239,13,w-555,muted);
-        Raylib.DrawText("BACKPACK",gridX,y+252,14,muted);
+        Ui.Text("BACKPACK",gridX,y+252,14,muted);
         for(int i=9;i<36;i++)Slot(new(ItemArea.Storage,i),gridX+(i-9)%9*cell,y+275+(i-9)/9*cell);
-        Raylib.DrawText("HOTBAR",gridX,y+435,14,muted);
+        Ui.Text("HOTBAR",gridX,y+435,14,muted);
         for(int i=0;i<9;i++)Slot(new(ItemArea.Storage,i),gridX+i*cell,y+457);
         if(inventoryInputReady&&hovered is {} target){
             if(Raylib.IsKeyPressed(KeyboardKey.Q)){
@@ -107,7 +107,7 @@ sealed partial class Game
         if(inventoryGesture.Active&&Raylib.IsMouseButtonReleased(inventoryGesture.RightButton?MouseButton.Right:MouseButton.Left))inventoryGesture.Release(bag);
         if(bag.Cursor is {} carried){
             var mouse=Raylib.GetMousePosition();DrawItem(carried,(int)mouse.X+10,(int)mouse.Y+8);
-            Raylib.DrawText(carried.Count.ToString(),(int)mouse.X+34,(int)mouse.Y+36,14,accent);
+            Ui.Text(carried.Count.ToString(),(int)mouse.X+34,(int)mouse.Y+36,14,accent);
         }
         DrawTextFit(hoverStack is not null?ItemName(hoverStack):"E / ESC closes. Crafting inputs and carried items are saved.",x+25,y+h-44,14,w-50,muted);
         SyncHotbar();

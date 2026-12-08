@@ -30,11 +30,11 @@ sealed partial class Game
         }
         Raylib.BeginScissorMode((int)box.X+6,(int)box.Y+3,(int)box.Width-12,(int)box.Height-6);
         string shown=input.Text;int size=18;
-        int cursorWidth=Raylib.MeasureText(shown[..input.Cursor],size);
+        int cursorWidth=Ui.Measure(shown[..input.Cursor],size);
         int offset=active?Math.Max(0,cursorWidth-(int)box.Width+24):0;
         int tx=(int)box.X+10-offset,ty=(int)box.Y+((int)box.Height-size)/2;
-        if(active&&input.SelectedAll)Raylib.DrawRectangle(tx,ty-2,Raylib.MeasureText(shown,size),size+4,new Color(45,75,145,255));
-        Raylib.DrawText(shown.Length==0?placeholder:shown,tx,ty,size,shown.Length==0?new Color(140,142,148,255):Color.White);
+        if(active&&input.SelectedAll)Raylib.DrawRectangle(tx,ty-2,Ui.Measure(shown,size),size+4,new Color(45,75,145,255));
+        Ui.Text(shown.Length==0?placeholder:shown,tx,ty,size,shown.Length==0?new Color(140,142,148,255):Color.White);
         if(active&&(int)(Raylib.GetTime()*2)%2==0)Raylib.DrawRectangle(tx+cursorWidth,ty,2,size,Color.White);
         Raylib.EndScissorMode();
     }
@@ -47,14 +47,14 @@ sealed partial class Game
         Raylib.DrawRectangle((int)box.X,(int)(box.Y+box.Height-2),(int)box.Width,2,menuDark);
         Raylib.DrawRectangle((int)(box.X+box.Width-2),(int)box.Y,2,(int)box.Height,menuDark);
         if(enabled&&(hovered||keyboard))Raylib.DrawRectangleLinesEx(box,1,Color.White);
-        int size=18;while(size>12&&Raylib.MeasureText(label,size)>box.Width-16)size--;
-        int x=(int)(box.X+(box.Width-Raylib.MeasureText(label,size))/2),y=(int)(box.Y+(box.Height-size)/2);
-        Raylib.DrawText(label,x+1,y+2,size,new Color(20,21,25,255));Raylib.DrawText(label,x,y,size,enabled?Color.White:new Color(145,146,150,255));
+        int size=18;while(size>12&&Ui.Measure(label,size)>box.Width-16)size--;
+        int x=(int)(box.X+(box.Width-Ui.Measure(label,size))/2),y=(int)(box.Y+(box.Height-size)/2);
+        Ui.Text(label,x+1,y+2,size,new Color(20,21,25,255));Ui.Text(label,x,y,size,enabled?Color.White:new Color(145,146,150,255));
         return enabled&&((hovered&&Raylib.IsMouseButtonPressed(MouseButton.Left))||(keyboard&&(Raylib.IsKeyPressed(KeyboardKey.Enter)||Raylib.IsKeyPressed(KeyboardKey.Space))));
     }
     void MenuCentered(string text,int y,int size,Color color)
     {
-        Raylib.DrawText(text,(Raylib.GetScreenWidth()-Raylib.MeasureText(text,size))/2,y,size,color);
+        Ui.Text(text,(Raylib.GetScreenWidth()-Ui.Measure(text,size))/2,y,size,color);
     }
     void MenuHeading(string title,string subtitle="")
     {

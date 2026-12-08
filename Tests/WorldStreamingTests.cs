@@ -85,7 +85,7 @@ static class WorldStreamingTests
         using var streamer = new WorldStreamer(world, SavePath(directory, "priority"), Options(jobs: 1, maximumColumns: 64));
         Vector3 position = Position(0, 0);
         streamer.Update(position, 2);
-        check(world.IsStreaming && world.TerrainVersion == 2 && streamer.PendingJobs <= 1 && streamer.GenerationJobsStarted <= 1,
+        check(world.IsStreaming && world.TerrainVersion == 3 && streamer.PendingJobs <= 1 && streamer.GenerationJobsStarted <= 1,
             "streaming worlds start the versioned generator within the configured single-worker budget");
         PumpUntil(world, streamer, position, 2, () => streamer.ResidentColumnCount != 0, "initial nearest column");
         check(Loaded(streamer, 0, 0) && streamer.ResidentColumnCount == 1,
@@ -164,7 +164,7 @@ static class WorldStreamingTests
         }
         var restored = new World(false);
         var player = restored.Load(path);
-        check(restored.IsStreaming && restored.TerrainVersion == 2 && restored.Chunks.Chunks.Count == 0 &&
+        check(restored.IsStreaming && restored.TerrainVersion == 3 && restored.Chunks.Chunks.Count == 0 &&
               player.Position == Position(4, 1) && player.Yaw == .3f && player.Pitch == -.2f,
             "streaming save metadata restores player state without loading every saved terrain chunk eagerly");
         using var reopened = new WorldStreamer(restored, path, Options());

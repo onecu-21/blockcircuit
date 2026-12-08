@@ -8,7 +8,7 @@ namespace BlockCircuit;
 public sealed class BlockRenderer : IDisposable
 {
     const int Tile = 16, Columns = 32, AtlasSize = Tile * Columns;
-    readonly Texture2D atlas;
+    readonly Texture2D atlas, cracks;
     readonly Shader shader;
     readonly int viewPositionLocation, fogRangeLocation;
     public static Color HorizonColor => new(171, 201, 214, 255);
@@ -70,9 +70,11 @@ public sealed class BlockRenderer : IDisposable
         out vec2 voxelUV;
         out vec3 worldPosition;
         flat out vec3 tileAndShade;
+        out float occlusion;
         void main()
         {
             voxelUV = vertexTexCoord;
+            occlusion = vertexColor.a;
             // Chunk vertices are already in world space and DrawMesh uses identity.
             worldPosition = vertexPosition;
             tileAndShade = vertexColor.rgb;
@@ -84,6 +86,7 @@ public sealed class BlockRenderer : IDisposable
         in vec2 voxelUV;
         in vec3 worldPosition;
         flat in vec3 tileAndShade;
+        in float occlusion;
         uniform sampler2D texture0;
         uniform vec3 viewPosition;
         uniform vec2 fogRange;
@@ -112,7 +115,7 @@ public sealed class BlockRenderer : IDisposable
                 materialId == 108.0 || materialId == 109.0 || materialId == 113.0;
             vec3 cell = floor(worldPosition - normal * 0.001);
             float grain = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-            vec3 lit = texel.rgb * illumination * (0.985 + 0.03 * grain);
+            vec3 lit = texel.rgb * illumination * occlusion * (0.985 + 0.03 * grain);
             if (emissive) lit = texel.rgb * 1.08;
 
             if (texel.a < 0.99)
@@ -166,6 +169,7 @@ public sealed class BlockRenderer : IDisposable
             fogRangeLocation = Raylib.GetShaderLocation(shader, "fogRange");
             if (viewPositionLocation < 0 || fogRangeLocation < 0)
                 throw new InvalidOperationException("Chunk lighting shader uniforms were not linked.");
+            cracks = CreateCracks();
             material = Raylib.LoadMaterialDefault();
             material.Shader = shader;
             Raylib.SetMaterialTexture(ref material, MaterialMapIndex.Albedo, atlas);
@@ -319,24 +323,85 @@ public sealed class BlockRenderer : IDisposable
             var position = Vector3.Lerp(falling.PreviousPosition, falling.Position, Math.Clamp(alpha, 0, 1));
             if (Vector3.DistanceSquared(position, camera.Position) > drawDistance * drawDistance) continue;
             Block texture = world.Registries.Blocks.GetInfo(falling.Block).TextureBlock;
-            var origin = position - new Vector3(.5f, 0, .5f);
-            Rlgl.Begin((int)DrawMode.Quads);
-            for (int face = 0; face < 6; face++)
-            {
-                int tile = (int)texture * 4 + (face == 2 ? 1 : face == 3 ? 2 : 0);
-                float u0 = (tile % Columns * Tile + .5f) / AtlasSize, v0 = (tile / Columns * Tile + .5f) / AtlasSize;
-                float u1 = (tile % Columns * Tile + Tile - .5f) / AtlasSize, v1 = (tile / Columns * Tile + Tile - .5f) / AtlasSize;
-                byte light = face == 2 ? (byte)255 : face == 3 ? (byte)150 : (byte)215;
-                Rlgl.Color4ub(light, light, light, 255);
-                for (int corner = 0; corner < 4; corner++)
-                {
-                    Rlgl.TexCoord2f(corner is 0 or 3 ? u0 : u1, corner < 2 ? v1 : v0);
-                    var vertex = origin + FallingFaces[face][corner]; Rlgl.Vertex3f(vertex.X, vertex.Y, vertex.Z);
-                }
-            }
-            Rlgl.End();
+            EmitCube(position - new Vector3(.5f, 0, .5f), texture);
         }
         Rlgl.SetTexture(0);
+    }
+
+    static void EmitCube(Vector3 origin, Block texture)
+    {
+        Rlgl.Begin((int)DrawMode.Quads);
+        for (int face = 0; face < 6; face++)
+        {
+            int tile = (int)texture * 4 + (face == 2 ? 1 : face == 3 ? 2 : 0);
+            float u0 = (tile % Columns * Tile + .5f) / AtlasSize, v0 = (tile / Columns * Tile + .5f) / AtlasSize;
+            float u1 = (tile % Columns * Tile + Tile - .5f) / AtlasSize, v1 = (tile / Columns * Tile + Tile - .5f) / AtlasSize;
+            byte light = face == 2 ? (byte)255 : face == 3 ? (byte)150 : face < 2 ? (byte)180 : (byte)215;
+            Rlgl.Color4ub(light, light, light, 255);
+            for (int corner = 0; corner < 4; corner++)
+            {
+                Rlgl.TexCoord2f(corner is 0 or 3 ? u0 : u1, corner < 2 ? v1 : v0);
+                var vertex = origin + FallingFaces[face][corner]; Rlgl.Vertex3f(vertex.X, vertex.Y, vertex.Z);
+            }
+        }
+        Rlgl.End();
+    }
+
+    /// <summary>A unit cube centred on the current matrix, for the first-person held block.</summary>
+    public void DrawHeldCube(Block texture)
+    {
+        Rlgl.SetTexture(atlas.Id);
+        EmitCube(new(-.5f, -.5f, -.5f), texture);
+        Rlgl.SetTexture(0);
+    }
+
+    /// <summary>Draws the mining crack stage over every face of a block.</summary>
+    public void DrawCracks(Cell cell, float progress)
+    {
+        int stage = Math.Clamp((int)(progress * CrackStages), 0, CrackStages - 1);
+        var origin = new Vector3(cell.X, cell.Y, cell.Z) - new Vector3(.002f);
+        float u0 = stage / (float)CrackStages, u1 = (stage + 1) / (float)CrackStages;
+        Rlgl.SetTexture(cracks.Id);
+        Rlgl.Begin((int)DrawMode.Quads);
+        Rlgl.Color4ub(255, 255, 255, 255);
+        foreach (var face in FallingFaces)
+        for (int corner = 0; corner < 4; corner++)
+        {
+            Rlgl.TexCoord2f(corner is 0 or 3 ? u0 : u1, corner < 2 ? 1 : 0);
+            var vertex = origin + face[corner] * 1.004f;
+            Rlgl.Vertex3f(vertex.X, vertex.Y, vertex.Z);
+        }
+        Rlgl.End();
+        Rlgl.SetTexture(0);
+    }
+
+    const int CrackStages = 10;
+    static unsafe Texture2D CreateCracks()
+    {
+        var image = Raylib.GenImageColor(Tile * CrackStages, Tile, Color.Blank);
+        try
+        {
+            var pixels = (Color*)image.Data;
+            // Jagged branches grow from the centre; each stage reveals more of the same walk.
+            (int X, int Y, int DX, int DY)[] tips = [(7, 7, 1, 0), (7, 7, -1, 1), (8, 8, 0, 1), (8, 7, 1, -1), (7, 8, -1, -1)];
+            var path = new List<(int X, int Y)>();
+            for (int step = 0; step < 60; step++)
+            {
+                var (x, y, dx, dy) = tips[step % tips.Length];
+                path.Add((x, y));
+                int turn = Hash(step, step % tips.Length, 91) % 4;
+                x += turn == 0 && dx != 0 ? 0 : dx != 0 ? dx : turn - 1 is var side && side < 2 ? side : 0;
+                y += turn == 1 && dy != 0 ? 0 : dy != 0 ? dy : turn - 1 is var drift && drift < 2 ? drift : 0;
+                tips[step % tips.Length] = (Math.Clamp(x, 0, Tile - 1), Math.Clamp(y, 0, Tile - 1), dx, dy);
+            }
+            for (int stage = 0; stage < CrackStages; stage++)
+            foreach (var (x, y) in path.Take((stage + 1) * path.Count / CrackStages))
+                pixels[y * Tile * CrackStages + stage * Tile + x] = new Color(18, 14, 12, 175);
+            var texture = Raylib.LoadTextureFromImage(image);
+            Raylib.SetTextureFilter(texture, TextureFilter.Point);
+            return texture;
+        }
+        finally { Raylib.UnloadImage(image); }
     }
 
     /// <summary>Draw before BeginMode3D so voxel geometry naturally covers the sky and sun.</summary>
@@ -544,6 +609,8 @@ public sealed class BlockRenderer : IDisposable
                 if (x%8==0 || y%8==0) c=Shade(tint,.59f);
                 else if (x%8==1 || y%8==1) c=Shade(tint,1.16f);
                 break;
+            case BlockPattern.Water:
+                return Shade(tint,.92f+patches*.12f+(hash%7)*.008f,(byte)185);
             case BlockPattern.Glass:
                 c=Mix(tint,Color.White,.15f);
                 c.A=(byte)(x is 0 or 15 || y is 0 or 15 ? 215 : 30);
@@ -725,6 +792,7 @@ public sealed class BlockRenderer : IDisposable
         material = default;
         Raylib.UnloadShader(shader);
         Raylib.UnloadTexture(atlas);
+        Raylib.UnloadTexture(cracks);
         disposed=true;
     }
 }

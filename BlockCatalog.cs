@@ -184,10 +184,11 @@ public enum Block : int
     RedGlass = 178,
     BlackGlass = 179,
     CraftingTable = 180,
+    Water = 181,
 }
 
 public enum BlockCategory { Natural, Wood, Stone, Ores, Glass, Wool, Concrete, Terracotta, Decor, Circuit }
-public enum BlockPattern { Plain, Grass, Soil, Stone, Ore, Log, Planks, Leaves, Bricks, Tiles, Glass, Wool, Concrete, Terracotta, Metal, Lamp, Wire, Lever }
+public enum BlockPattern { Plain, Grass, Soil, Stone, Ore, Log, Planks, Leaves, Bricks, Tiles, Glass, Wool, Concrete, Terracotta, Metal, Lamp, Wire, Lever, Water }
 
 public sealed record BlockInfo(Block Id, string Name, BlockCategory Category, uint Tint,
     BlockPattern Pattern, float Hardness = .4f, bool Transparent = false, Block TextureBlock = Block.Stone, bool AffectedByGravity = false);
@@ -377,6 +378,7 @@ public static class BlockCatalog
         new(Block.RedGlass, "Red Glass", BlockCategory.Glass, 0xAE3B37, BlockPattern.Glass, 0.2f, true),
         new(Block.BlackGlass, "Black Glass", BlockCategory.Glass, 0x282D35, BlockPattern.Glass, 0.2f, true),
         new(Block.CraftingTable, "Crafting Table", BlockCategory.Wood, 0xAE7946, BlockPattern.Planks, 0.5f),
+        new(Block.Water, "Water", BlockCategory.Natural, 0x3562C4, BlockPattern.Water, 0f, true),
     ];
 
     static readonly Lazy<IReadOnlyList<BlockInfo>> RegisteredPlaceable = new(() =>
@@ -387,6 +389,8 @@ public static class BlockCatalog
     internal static IReadOnlyList<BlockInfo> Builtins => Entries;
     public static int Count => Entries.Length;
     public static bool IsValid(Block block) => (uint)block < Entries.Length;
+    /// <summary>Air, bedrock and water exist only in the world, never in an inventory.</summary>
+    public static bool IsItem(Block block) => block is not (Block.Air or Block.Bedrock or Block.Water);
     public static BlockInfo Get(Block block) => IsValid(block) ? GameRegistries.Default.Blocks.GetInfo(block)
         : throw new ArgumentOutOfRangeException(nameof(block), "Unknown block ID.");
 

@@ -60,9 +60,9 @@ sealed partial class Game
             game.UpdateFrontend();
             Check(game.worldLaunchTask is null,"world generation cannot begin before the first loading frame");
             Capture("loading");Enter();
-            Check(game.world.Solid(new(20,9,23))&&!game.world.Solid(new(20,10,23))&&!game.world.Solid(new(20,11,23)),"a newly created world has a solid spawn floor and clear body/head space");
+            Check(game.world.Solid(new(20,24,23))&&!game.world.Solid(new(20,25,23))&&!game.world.Solid(new(20,26,23)),"a newly created world has a solid spawn floor and clear body/head space");
             for(int warm=0;warm<24;warm++)Frame();Capture("playing");
-            Check(game.activeEntry?.Name=="Meadow Lab"&&game.world.Seed==2026&&game.world.TerrainVersion==2,"creation applies the entered name, seed and natural terrain");
+            Check(game.activeEntry?.Name=="Meadow Lab"&&game.world.Seed==2026&&game.world.TerrainVersion==3,"creation applies the entered name, seed and natural terrain");
             Check(!game.startup.AcceptGameplayInput(true,false,false)&&!game.startup.AcceptGameplayInput(false,false,false)&&game.startup.AcceptGameplayInput(false,false,false),
                 "the create button press is released before gameplay actions are accepted");
             var marker=new Cell(20,12,22);

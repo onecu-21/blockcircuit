@@ -56,9 +56,9 @@ sealed partial class Game
     {
         int w=Raylib.GetScreenWidth(),h=Raylib.GetScreenHeight(),cx=w/2,top=Math.Max(220,h/2-40);
         string title="BLOCK CIRCUIT";int size=Math.Min(64,(w-160)/10);
-        int titleX=(w-Raylib.MeasureText(title,size))/2;
-        Raylib.DrawText(title,titleX+4,94,size,new Color(22,29,31,255));
-        Raylib.DrawText(title,titleX,88,size,new Color(225,229,221,255));
+        int titleX=(w-Ui.Measure(title,size))/2;
+        Ui.Text(title,titleX+4,94,size,new Color(22,29,31,255));
+        Ui.Text(title,titleX,88,size,new Color(225,229,221,255));
         MenuCentered("BUILD  /  EXPLORE  /  CONNECT",163,17,new Color(247,231,154,255));
         if(settingsOpen||multiplayerOpen)return;
         if(Raylib.IsKeyPressed(KeyboardKey.Tab)||Raylib.IsKeyPressed(KeyboardKey.Down))titleChoice=(titleChoice+1)%4;
@@ -67,8 +67,8 @@ sealed partial class Game
         if(MenuButton(new(cx-210,top+56,420,44),"Multiplayer",keyboard:titleChoice==1))OpenMultiplayer();
         if(MenuButton(new(cx-210,top+126,202,42),"Options...",keyboard:titleChoice==2))OpenSettings();
         if(MenuButton(new(cx+8,top+126,202,42),"Quit Game",keyboard:titleChoice==3))exitRequested=true;
-        Raylib.DrawText("Block Circuit | Sandbox",18,h-30,14,new Color(220,224,222,255));
-        string note="Your worlds. Your way.";Raylib.DrawText(note,w-Raylib.MeasureText(note,14)-18,h-30,14,new Color(220,224,222,255));
+        Ui.Text("Block Circuit | Sandbox",18,h-30,14,new Color(220,224,222,255));
+        string note="Your worlds. Your way.";Ui.Text(note,w-Ui.Measure(note,14)-18,h-30,14,new Color(220,224,222,255));
     }
     WorldEntry[] FilteredWorlds()=>worldEntries.Where(e=>e.Name.Contains(worldSearch.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
     void DrawWorldList()
@@ -136,7 +136,7 @@ sealed partial class Game
         var entry=SelectedWorld();if(entry is null){startup.Back();return;}
         int w=Math.Min(620,Raylib.GetScreenWidth()-80),x=(Raylib.GetScreenWidth()-w)/2,h=Raylib.GetScreenHeight();
         MenuHeading("Edit World",entry.Name);
-        Raylib.DrawText("World Name",x,151,18,Color.White);
+        Ui.Text("World Name",x,151,18,Color.White);
         MenuTextField("rename",new(x,181,w,42),renameInput,64);
         if(MenuButton(new(x,248,w,42),"Save Name",backupTask is null&&!string.IsNullOrWhiteSpace(renameInput.Text))){
             try{worldLibrary.Rename(entry.Id,renameInput.Text);RefreshWorlds();startup.Back();menuTextFocus="";}

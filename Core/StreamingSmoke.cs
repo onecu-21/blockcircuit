@@ -13,9 +13,9 @@ static class StreamingSmoke
         string directory = Path.Combine(Path.GetTempPath(), "blockcircuit-stream-smoke-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var world = World.CreateStreaming(2026);
-        var near = new Vector3(20.5f, 10, 20.5f);
-        var far = new Vector3(-88.5f, 10, -88.5f);
-        Cell fallingSource = new(20, 15, 20), landed = new(20, 10, 20), marker = new(21, 11, 21);
+        var near = new Vector3(20.5f, 25, 20.5f);
+        var far = new Vector3(-88.5f, 25, -88.5f);
+        Cell fallingSource = new(20, 30, 20), landed = new(20, 25, 20), marker = new(21, 26, 21);
         var times = new List<double>();
         int phase = 0, frames = 0, maximumJobs = 0, maximumUploads = 0;
         bool sawFall = false, workerGuard = false, wrotePreview = false;

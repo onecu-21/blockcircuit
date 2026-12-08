@@ -297,7 +297,8 @@ static class GameplayTests
         check(walker.Position.Y > initialY + 1 && walker.VerticalVelocity == 0, "flight ascends while suppressing gravity velocity");
         walker.Flying = false;
         float releaseHeight = walker.Position.Y;
-        for (int i = 0; i < 10; i++) walker.Step(floor, Vector3.Zero, 4, false, 0, 1f / 60);
+        // Upward momentum carries on briefly before gravity turns it around.
+        for (int i = 0; i < 36; i++) walker.Step(floor, Vector3.Zero, 4, false, 0, 1f / 60);
         check(walker.Position.Y < releaseHeight && walker.VerticalVelocity < 0, "leaving flight restores fixed-step gravity");
     }
 

@@ -155,12 +155,12 @@ public sealed class MultiplayerHost:IDisposable
         }else{
             if(world.NetworkPlayers.Count>=128){Reject(p,"This world has reached its saved player limit.",now);return;}
             p.Id=Guid.NewGuid();
-            var counts=world.Registries.Blocks.CreateInventory();
+            var counts=world.Registries.Blocks.CreateInventory();if(world.HasHealth)Array.Clear(counts);
             var totals=Enumerable.Range(0,counts.Length).ToDictionary(i=>world.Registries.Blocks.GetId((Block)i).ToString(),i=>counts[i],StringComparer.Ordinal);
             p.Bag=PlayerInventory.Migrate(world.Registries.Items,totals,new BlockPaletteModel().Hotbar.Select(world.Registries.Blocks.GetId));p.Pose=SafeSpawn(hostPose,p.Id);p.NeedsSpawnResolution=world.IsStreaming&&!world.IsCellAvailable(new((int)MathF.Floor(p.Pose.Position.X),(int)MathF.Floor(p.Pose.Position.Y),(int)MathF.Floor(p.Pose.Position.Z)));
         }
         p.Key=key;p.Name=hello.Name.Trim();p.Active=true;p.LastPose=now;Persist(p);
-        p.Peer.Send(NetMessage.Create("welcome",new NetWelcome(NetworkProtocol.Version,p.Id,world.Seed,world.IsStreaming,p.Pose,p.Bag.Capture())));
+        p.Peer.Send(NetMessage.Create("welcome",new NetWelcome(NetworkProtocol.Version,p.Id,world.Seed,world.IsStreaming,p.Pose,p.Bag.Capture(),world.Mode,world.GenerationVersion)));
     }
     NetPose SafeSpawn(NetPose preferred,Guid ignorePlayer)
     {
@@ -201,6 +201,7 @@ public sealed class MultiplayerHost:IDisposable
     void AcceptPose(Player p,NetPose pose,double now)
     {
         if(!MultiplayerContent.ValidPose(pose))throw new InvalidDataException("Invalid player pose.");
+        pose=pose with{Flying=pose.Flying&&world.CanFly};
         double elapsed=Math.Max(0,now-p.BudgetAt);p.BudgetAt=now;
         p.HorizontalBudget=Math.Min(8,p.HorizontalBudget+32*elapsed);
         p.VerticalBudget=Math.Min(40,p.VerticalBudget+90*elapsed);
@@ -241,13 +242,13 @@ public sealed class MultiplayerHost:IDisposable
                 case NetCommandKind.Place:
                     if(command.Slot is <0 or >=9||p.Bag.Slots[command.Slot] is not {} stack||
                        !world.Registries.Blocks.TryGetBlock(stack.Id,out var block)||!Visible(p,command.Cell,true)||
-                       !World.Neighbors.Any(n=>command.Cell.TryOffset(n,out var neighbor)&&world.Get(neighbor)!=Block.Air)||
+                       !World.Neighbors.Any(n=>command.Cell.TryOffset(n,out var neighbor)&&world.Get(neighbor) is not (Block.Air or Block.Water))||
                        block is not(Block.Wire or Block.Lever)&&AnyPlayerOverlaps(command.Cell)||now<p.NextPlace)break;
                     accepted=world.RunAsInventory(p.Bag,()=>world.PlaceFromSlot(command.Cell,command.Slot));if(accepted)p.NextPlace=now+.10;break;
                 case NetCommandKind.Mine:
                     if(!Visible(p,command.Cell,false)||now<p.NextMine)break;
                     float hardness=world.Registries.Blocks.GetInfo(world.Get(command.Cell)).Hardness;
-                    accepted=world.RunAsInventory(p.Bag,()=>world.Mine(command.Cell));if(accepted)p.NextMine=now+Math.Max(.05,hardness);break;
+                    accepted=world.RunAsInventory(p.Bag,()=>world.Mine(command.Cell));if(accepted)p.NextMine=now+(world.InfiniteBlocks?.05:Math.Max(.05,hardness));break;
                 case NetCommandKind.Toggle:
                     if(now>=p.NextPlace&&Visible(p,command.Cell,false)){accepted=world.Toggle(command.Cell);if(accepted)p.NextPlace=now+.10;}break;
                 case NetCommandKind.Click:
@@ -259,9 +260,12 @@ public sealed class MultiplayerHost:IDisposable
                 case NetCommandKind.Drag:
                     if(command.Targets is null||command.Targets.Length is <1 or >49||command.Targets.Any(s=>!ValidSlot(s)))break;
                     accepted=p.Bag.Drag(command.Targets,command.Right)>0;break;
+                case NetCommandKind.Respawn:
+                    if(!world.HasHealth||now<p.NextPlace)break;
+                    p.Pose=new(world.Spawn(),p.Pose.Yaw,p.Pose.Pitch);p.NextPlace=now+.5;p.CorrectPosition=p.NeedsSpawnResolution=accepted=true;break;
                 case NetCommandKind.Assign:
                     if(command.Item is null||command.Slot is <0 or >=9)break;
-                    accepted=p.Bag.AssignHotbar(new(command.Item),command.Slot);break;
+                    accepted=world.InfiniteBlocks?p.Bag.Grant(new(command.Item),command.Slot):p.Bag.AssignHotbar(new(command.Item),command.Slot);break;
                 case NetCommandKind.Craft:
                     if(command.Size is not(2 or 3))break;
                     if(command.Size==3&&(command.Bench is not {} bench||world.Get(bench)!=Block.CraftingTable||!Near(p,bench)))break;
@@ -367,8 +371,8 @@ public sealed class MultiplayerClient:IDisposable
                     case "welcome":
                         if(World is not null)throw new InvalidDataException("Repeated welcome.");
                         var welcome=message.Read<NetWelcome>();
-                        if(welcome.Version!=NetworkProtocol.Version||welcome.PlayerId==Guid.Empty||!MultiplayerContent.ValidPose(welcome.Spawn))throw new InvalidDataException("Invalid welcome.");
-                        var candidate=BlockCircuit.World.CreateNetworkReplica(welcome.Seed,welcome.Streaming,registries);
+                        if(welcome.Version!=NetworkProtocol.Version||welcome.PlayerId==Guid.Empty||!MultiplayerContent.ValidPose(welcome.Spawn)||!Enum.IsDefined(welcome.Mode)||welcome.GenerationVersion is not (2 or 3))throw new InvalidDataException("Invalid welcome.");
+                        var candidate=BlockCircuit.World.CreateNetworkReplica(welcome.Seed,welcome.Streaming,registries,welcome.Mode,welcome.GenerationVersion);
                         candidate.ApplyNetworkInventory(welcome.Inventory);
                         World=candidate;LocalPlayerId=welcome.PlayerId;LocalPose=welcome.Spawn;welcomed=true;Status="Loading shared terrain...";break;
                     case "chunk":

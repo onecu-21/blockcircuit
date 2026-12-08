@@ -19,11 +19,11 @@ C# / .NET 10 + Raylib로 만든 싱글플레이·IP 직접 접속 멀티플레�
 
 태양 방향에 따른 따뜻한 조명과 주변광, 카메라 각도를 따라가는 하늘·태양, 거리 안개를 적용했습니다. 잔디·흙·돌·잎의 과한 픽셀 잡음과 격자 이음새를 줄였습니다. **F1**로 HUD를 숨겨 풍경을 볼 수 있습니다.
 
-새 월드는 생성 화면에서 이름·시드·지형을 정해 만듭니다. Natural 지형은 여러 크기의 노이즈와 좌표 왜곡, 능선 패턴을 조합해 높낮이를 만들고, 경사·습도에 따라 표면과 나무를 배치합니다. 지하에는 3차원 노이즈 기반 동굴이 생성됩니다. 자세한 구현과 참고 자료는 [GRAPHICS-TERRAIN.md](GRAPHICS-TERRAIN.md)에 있습니다.
+새 월드는 생성 화면에서 이름·시드·지형을 정해 만듭니다. Natural 지형(버전 3)은 넓은 평원과 숲, 드물고 큰 산, 호수, 사막으로 이루어지며 지하에는 동굴과 작은 광맥이 있습니다. 물은 흐르지 않는 블록이고 Space로 헤엄쳐 올라올 수 있습니다. 자세한 구현과 참고 자료는 [GRAPHICS-TERRAIN.md](GRAPHICS-TERRAIN.md)에 있습니다.
 
 기존 저장 월드는 원래 블록 상태를 보존해 불러옵니다. 기존 영역 밖에는 스트리밍 지형을 생성하며, 모래·붉은 모래·자갈에는 중력을 적용합니다. 월드마다 별도 저장 폴더를 사용하므로 새 월드를 만들어도 이전 월드를 덮어쓰지 않습니다.
 
-최신 검증 빌드는 저장소의 **Actions → 성공한 Build and validate 실행 → Artifacts → BlockCircuit-windows-x64**에서 받을 수 있습니다. 압축을 모두 풀고 `BlockCircuit.exe`를 실행합니다. Windows의 빌드와 그래픽 없는 검사는 자동 실행하며, OpenGL 그래픽 검사는 Linux 소프트웨어 렌더러에서 수행합니다.
+배포본은 저장소의 **Releases**에서 `BlockCircuit-windows-x64.zip`을 받아 전체 압축을 풀고 `BlockCircuit.exe`를 실행합니다. `Developing`은 개발·검증용이며, `main`에 push하면 Linux·Windows 검증 성공 후 자동 릴리스를 발행합니다. 시험 빌드는 **Actions → 성공한 Build and validate 실행 → Artifacts**에서 받을 수 있습니다. [브랜치 운영과 자동 릴리스](docs/releases.md)에 반영 순서와 체크섬 확인 방법을 정리했습니다.
 
 진행 중인 엔진 확장 작업의 현재 구조는 [아키텍처](docs/architecture.md), 단계별 상태와 검증 조건은 [로드맵](docs/roadmap.md), .NET 10 기준 측정은 [Phase 00 기준선](docs/baseline/2026-11-04/README.md)을 참고하세요.
 
@@ -33,7 +33,7 @@ C# / .NET 10 + Raylib로 만든 싱글플레이·IP 직접 접속 멀티플레�
 
 ## Windows 실행
 
-`BlockCircuit-windows-x64.zip`을 **전체 압축 해제**하고 `BlockCircuit.exe`를 실행하세요. .NET을 별도로 설치할 필요가 없습니다. Windows x64와 OpenGL 3.3을 지원하는 그래픽 환경이 필요합니다. 이번 시작 UX는 Windows에서 실제 OpenGL 창으로 검증했습니다. self-contained 배포본 실행과 원격 CI 결과는 별도로 확인해야 합니다.
+`BlockCircuit-windows-x64.zip`을 **전체 압축 해제**하고 `BlockCircuit.exe`를 실행하세요. .NET을 별도로 설치할 필요가 없습니다. Windows x64와 OpenGL 3.3을 지원하는 그래픽 환경이 필요합니다. Windows의 실제 OpenGL 창과 self-contained 배포 실행 파일의 시작 흐름을 검증했습니다. 새 자동 릴리스의 GitHub 서버 실행 결과는 첫 main push 후 확인할 수 있습니다.
 
 ## IP 직접 접속 멀티플레이
 
@@ -53,10 +53,11 @@ C# / .NET 10 + Raylib로 만든 싱글플레이·IP 직접 접속 멀티플레�
 |---|---|
 | WASD / 마우스 | 이동 / 시점 |
 | Space | 점프; 누르고 있으면 착지 후 다시 점프 |
+| 물속에서 Space | 떠오르기; 둑에 붙으면 올라서기 |
 | 왼쪽 Ctrl / W 두 번 | 앞으로 달리기 |
 | 왼쪽 Shift | 웅크리기; 지상에서 절벽 추락 방지 |
 | 왼쪽 마우스 누르고 있기 | 광질; 재질마다 걸리는 시간이 다름 |
-| 오른쪽 마우스 | 레버 조작 / 블록 설치; Shift를 누르면 레버 조작 대신 설치 |
+| 오른쪽 마우스 | 레버 조작 / 블록 설치(누르고 있으면 연속 설치); Shift를 누르면 레버 조작 대신 설치 |
 | 1–9 / 마우스 휠 | 퀵바 슬롯 선택 |
 | 가운데 마우스 버튼 | 바라보는 블록을 현재 퀵바 슬롯에 지정 |
 | E | 슬롯 인벤토리·2×2 제작 열기/닫기; LIBRARY로 검색 화면 전환 |
@@ -64,7 +65,8 @@ C# / .NET 10 + Raylib로 만든 싱글플레이·IP 직접 접속 멀티플레�
 | Q / Ctrl+Q | 아이템 하나 / 선택 스택 전체 버리기 |
 | Ctrl+Z / Ctrl+Y | 마지막 편집 실행 취소 / 다시 실행 |
 | Space 두 번 | 비행 켜기/끄기; 블록과 충돌 유지 |
-| 비행 중 Space / 왼쪽 Shift | 상승 / 하강 |
+| 비행 중 Space / 왼쪽 Shift | 상승 / 하강; 바닥까지 내려가면 비행 종료. 비행을 꺼도 관성 유지 |
+| H | 조작 도움말 표시/숨기기 |
 | F1 | HUD 표시/숨기기 |
 | F6 | 현재 월드를 저장하고 타이틀로 나와 별도 새 월드 생성 화면 열기 |
 | F8 | IP 멀티플레이 호스트·접속·종료 |
@@ -115,6 +117,18 @@ Registry 등록·이벤트·모드 ID 보존은 [Registry API](docs/registries.m
 | Circuit | 3 | Signal Wire, Lever, Circuit Lamp |
 
 목재 결, 벽돌 줄눈, 광석, 직물 등은 게임이 생성하는 텍스처로 구분됩니다. 일반 재료와 장식 블록은 정육면체 건축 블록입니다. **모래·붉은 모래·자갈은 받침이 없으면 중력으로 떨어지고 착지합니다.** 낙하 중 위치·속도·블록 데이터도 저장합니다. 얼음의 미끄러짐, 슬라임의 반동, 꿀의 끈적임, 마그마의 피해, 스펀지의 물 흡수, 구리의 자동 산화는 구현하지 않았습니다. 발광석과 바다 랜턴은 밝은 외형의 장식이며 주변을 비추는 동적 조명은 없습니다. 레드스톤 광석은 광질용 블록이며 회로 신호는 `Circuit` 분류의 부품을 사용합니다.
+
+## 게임 모드
+
+새 월드를 만들 때 Game 탭에서 고릅니다. 만든 뒤에는 바꿀 수 없습니다.
+
+| 모드 | 블록 | 비행 | 체력 |
+|---|---|---|---|
+| Creative | 무한, 즉시 채굴 | 가능 | 없음 |
+| Survival | 빈손으로 시작해 캐서 모음 | 불가 | 낙하·익사 피해, 서서히 회복 |
+| Adventure | 부수거나 놓을 수 없음. 레버·제작대 사용 | 불가 | Survival과 같음 |
+
+죽으면 아이템을 가진 채 출발 지점에서 다시 시작합니다. 배고픔과 몹은 없습니다. 모드가 생기기 전에 만든 월드는 Sandbox로 표시되며 기존처럼 블록 수량이 유한하고 비행할 수 있습니다. 멀티플레이는 호스트 월드의 모드를 따르며, 참가자의 체력은 접속할 때마다 가득 찹니다.
 
 ## 월드와 저장
 
@@ -222,4 +236,4 @@ python3 package.py
 
 패키징 전에 위의 세 기본 미리보기 명령을 실행하세요. `package.py`는 상위 폴더에 `BlockCircuit-windows-x64.zip`과 `BlockCircuit-source.zip`을 만들고 ZIP 무결성을 확인합니다. Windows ZIP에는 실행에 필요한 .NET 런타임, README, 엔진 노트와 라이선스가 포함됩니다. 소스 ZIP에는 Assets/recipes.json을 포함한 콘텐츠 자원과 하위 폴더의 모든 C# 소스, 프로젝트 파일, 설명서, 패키징 스크립트, 라이선스와 미리보기 이미지가 포함됩니다. 존재하는 측정 JSON도 두 ZIP에 함께 포함하고, `engine-preview.png`·`gameplay-preview.png`·`terrain-preview.png`·`controls-preview.png`는 소스 ZIP에 추가합니다. `bin/`, `obj/`, `dist/`의 소스 파일은 제외합니다.
 
-Raylib는 zlib/libpng 라이선스, Raylib-cs는 zlib 라이선스로 배포됩니다. 라이선스 전문은 `licenses/`에 있고, 코드의 종속성은 프로젝트 파일에 명시되어 있습니다.
+Raylib는 zlib/libpng 라이선스, Raylib-cs는 zlib 라이선스로 배포됩니다. 화면 글꼴 IBM Plex Sans는 SIL Open Font License 1.1이며 전문은 `Assets/fonts/OFL.txt`에 있습니다. 라이선스 전문은 `licenses/`에 있고, 코드의 종속성은 프로젝트 파일에 명시되어 있습니다.

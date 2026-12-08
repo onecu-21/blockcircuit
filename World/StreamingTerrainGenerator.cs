@@ -1,23 +1,25 @@
 namespace BlockCircuit;
 
 /// <summary>Coordinate-addressable terrain for the streamed world. Each worker owns its noise and output.</summary>
-public static class StreamingTerrainGenerator
+public static partial class StreamingTerrainGenerator
 {
-    public const int Version = 2;
+    public const int Version = 3;
+    /// <summary>Worlds saved with version 2 keep generating it, so their new areas still join up.</summary>
+    public const int PreviousVersion = 2;
     public const int MinimumY = 0;
     public const int MaximumY = 63;
     const int TreeRadius = 2;
     const int TreeGrid = 6;
     readonly record struct Tree(int X, int Z, int Ground, int Height, Block Log, Block Leaves, double Priority);
 
-    public static Block[] Generate(int seed, ChunkCoord coordinate, CancellationToken cancellationToken = default)
+    public static Block[] Generate(int seed, ChunkCoord coordinate, CancellationToken cancellationToken = default, int version = Version)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!coordinate.IsValid) throw new ArgumentOutOfRangeException(nameof(coordinate));
         var result = new Block[4096];
         var origin = coordinate.Origin;
         if (origin.Y > MaximumY || (long)origin.Y + 15 < MinimumY) return result;
-        var terrain = new Field(seed);
+        var terrain = new Field(seed, version);
         for (int z = 0; z < 16; z++)
         for (int x = 0; x < 16; x++)
         {
@@ -65,13 +67,13 @@ public static class StreamingTerrainGenerator
         }
     }
 
-    public static int SurfaceHeight(int seed, int x, int z) => new Field(seed).Height(x, z);
+    public static int SurfaceHeight(int seed, int x, int z, int version = Version) => new Field(seed, version).Height(x, z);
 
     /// <summary>Independent single-cell sampling of the same global field, useful for boundary verification.</summary>
-    public static Block GetBlock(int seed, Cell cell)
+    public static Block GetBlock(int seed, Cell cell, int version = Version)
     {
         if (cell.Y is < MinimumY or > MaximumY) return Block.Air;
-        var field = new Field(seed);
+        var field = new Field(seed, version);
         int height = field.Height(cell.X, cell.Z);
         Block baseBlock = field.TerrainBlock(cell.X, cell.Y, cell.Z, height, field.Surface(cell.X, cell.Z, height));
         if (baseBlock != Block.Air) return baseBlock;
@@ -94,16 +96,20 @@ public static class StreamingTerrainGenerator
 
     static bool IsLeaves(Block block) => block is Block.OakLeaves or Block.BirchLeaves or Block.SpruceLeaves;
 
-    sealed class Field
+    sealed partial class Field
     {
         readonly TerrainNoise land, warp, climate, caves, caveDetail;
-        public Field(int seed)
+        readonly bool modern;
+        public Field(int seed, int version)
         {
+            modern = version >= 3;
             land = new(seed); warp = new(seed ^ 0x4f1bbcdc); climate = new(seed ^ 0x2c9277b5);
             caves = new(seed ^ 0x6a09e667); caveDetail = new(seed ^ 0x3c6ef372);
         }
 
-        public int Height(int x, int z)
+        public int Height(int x, int z) => modern ? Height3(x, z) : Height2(x, z);
+
+        int Height2(int x, int z)
         {
             double wx = x + warp.Fractal2(x * .012 + 7, z * .012 - 4, 2) * 12;
             double wz = z + warp.Fractal2(x * .012 - 19, z * .012 + 23, 2) * 12;
@@ -113,7 +119,9 @@ public static class StreamingTerrainGenerator
             return Math.Clamp((int)Math.Round(9 + (natural - 9) * SpawnBlend(x, z)), 6, 43);
         }
 
-        public Block Surface(int x, int z, int height)
+        public Block Surface(int x, int z, int height) => modern ? Surface3(x, z, height) : Surface2(x, z, height);
+
+        Block Surface2(int x, int z, int height)
         {
             if (SpawnBlend(x, z) == 0) return Block.Grass;
             double moisture = climate.Fractal2(x * .025 + 30, z * .025 - 18, 2);
@@ -124,7 +132,10 @@ public static class StreamingTerrainGenerator
             return moisture > .36 ? Block.Moss : Block.Grass;
         }
 
-        public Block TerrainBlock(int x, int y, int z, int height, Block surface)
+        public Block TerrainBlock(int x, int y, int z, int height, Block surface) =>
+            modern ? TerrainBlock3(x, y, z, height, surface) : TerrainBlock2(x, y, z, height, surface);
+
+        Block TerrainBlock2(int x, int y, int z, int height, Block surface)
         {
             if (y is < MinimumY or > MaximumY || y > height) return Block.Air;
             if (y == MinimumY) return Block.Bedrock;
@@ -161,12 +172,13 @@ public static class StreamingTerrainGenerator
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 int gridX = (int)gx, gridZ = (int)gz;
-                if (land.Unit(gridX, 0, gridZ, 61) > .48) continue;
+                double roll = land.Unit(gridX, 0, gridZ, 61);
+                if (roll > (modern ? .72 : .48)) continue;
                 long xLong = gx * TreeGrid + Math.Min(TreeGrid - 1, (int)(land.Unit(gridX, 0, gridZ, 62) * TreeGrid));
                 long zLong = gz * TreeGrid + Math.Min(TreeGrid - 1, (int)(land.Unit(gridX, 0, gridZ, 63) * TreeGrid));
                 if (xLong < minX || xLong > maxX || zLong < minZ || zLong > maxZ) continue;
                 int x = (int)xLong, z = (int)zLong;
-                if (SpawnBlend(x, z) < .7) continue;
+                if (modern ? SpawnDistance(x, z) < 5 || roll > TreeDensity(x, z) : SpawnBlend(x, z) < .7) continue;
                 int height = Height(x, z);
                 if (Surface(x, z, height) is not (Block.Grass or Block.Moss)) continue;
                 int slope = 0;

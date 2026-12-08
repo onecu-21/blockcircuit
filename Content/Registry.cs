@@ -61,7 +61,7 @@ public sealed class BlockRegistry
         bool found = registry.TryGetRuntimeId(id, out int runtimeId);
         block = (Block)runtimeId; return found;
     }
-    public IEnumerable<BlockInfo> Placeable => Enumerable.Range(0, Count).Select(i => registry.Get(i)).Where(b => b.Id is not (Block.Air or Block.Bedrock));
+    public IEnumerable<BlockInfo> Placeable => Enumerable.Range(0, Count).Select(i => registry.Get(i)).Where(b => BlockCatalog.IsItem(b.Id));
     public int[] CreateInventory()
     {
         var counts = new int[Count];
@@ -85,7 +85,7 @@ public sealed class GameRegistries
         {
             var id = LegacyBlockIds.GetPersistentId((int)info.Id);
             result.Blocks.Register(id, info with { TextureBlock = info.Id, AffectedByGravity = info.Id is Block.Sand or Block.RedSand or Block.Gravel });
-            if (info.Id is not (Block.Air or Block.Bedrock)) result.Items.Register(id, new(info.Name));
+            if (BlockCatalog.IsItem(info.Id)) result.Items.Register(id, new(info.Name));
         }
         result.Items.Register(new("blockcircuit:stick"), new("Stick"));
         configure?.Invoke(result);

@@ -17,7 +17,7 @@ if(args.Contains("--falling-tests")){FallingBlockTests.Run();FallingPersistenceT
 if(args.Contains("--chunk-tests")){ChunkLifecycleTests.Run();ChunkPersistenceTests.Run();return;}
 if(args.Contains("--registry-tests")){RegistryTests.Run();RegistrySettingsTests.Run();return;}
 if(args.Contains("--engine-tests")){EngineTests.Run();ChunkLifecycleTests.Run();ChunkPersistenceTests.Run();RegistryTests.Run();RegistrySettingsTests.Run();return;}
-if(args.Contains("--gameplay-tests")){GameplayTests.Run();return;}
+if(args.Contains("--gameplay-tests")){GameplayTests.Run();WaterTests.Run();GameModeTests.Run();return;}
 if(args.Contains("--terrain-tests")){TerrainTests.Run();WorldSessionTests.Run();return;}
 if(args.Contains("--controls-tests")){ControlsTests.Run();SneakTests.Run();CameraTests.Run();return;}
 if(args.Contains("--falling-benchmark")){FallingBenchmark.Run();return;}

@@ -151,7 +151,7 @@ public sealed class WorldStreamer : IDisposable
     {
         var references = world.StoredChunkReferences.Values.Where(e => ColumnCoord.FromChunk(e.Coord) == column && e.Coord.Y is >= 0 and <= 15).ToArray();
         bool known = world.KnownColumns.Contains(column);
-        int seed = world.Seed;
+        int seed = world.Seed, version = world.GenerationVersion;
         string? storePath = world.StoredPath;
         var registries = world.Registries;
         var cancellation = new CancellationTokenSource();
@@ -176,7 +176,7 @@ public sealed class WorldStreamer : IDisposable
                     var coord = new ChunkCoord(column.X, y, column.Z);
                     if (references.Any(e => e.Coord == coord)) continue;
                     token.ThrowIfCancellationRequested();
-                    chunks.Add(new(coord, StreamingTerrainGenerator.Generate(seed, coord, token), [], []));
+                    chunks.Add(new(coord, StreamingTerrainGenerator.Generate(seed, coord, token, version), [], []));
                 }
             token.ThrowIfCancellationRequested();
             return new LoadedColumn(column, chunks.ToArray());

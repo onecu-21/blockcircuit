@@ -23,10 +23,20 @@ public static class ChunkMesher
         [new(1,0,0), new(0,0,0), new(0,1,0), new(1,1,0)]
     ];
 
+    // Brightness for a corner with 3, 2, 1 or 0 of its neighbors open, written to vertex alpha.
+    static readonly byte[] OcclusionShade = [128, 175, 215, 255];
+    // Two bits per corner, all four fully open.
+    const byte Unoccluded = 0xFF;
+
     // Keeping every material input in the key prevents merging visually distinct faces,
     // even if later lighting or transparency rules differ for the same block ID.
     readonly record struct FaceKey(Block Block, Block TextureBlock, byte Variant, byte Direction, byte Light,
-        bool Translucent, bool CatalogTransparent, bool Powered);
+        bool Translucent, bool CatalogTransparent, bool Powered, byte Occlusion)
+    {
+        public int Corner(int corner) => Occlusion >> corner * 2 & 3;
+        // A stretched quad can only reproduce its shading when all four corners agree.
+        public bool Mergeable => Occlusion == Corner(0) * 0b01010101;
+    }
 
     /// <summary>Capture must run on the world's owner thread; workers never read live collections.</summary>
     public static ChunkMeshSnapshot Capture(World world, ChunkCoord coord)
@@ -87,8 +97,10 @@ public static class ChunkMesher
                 byte variant = (byte)(powered ? 3 : face == 2 ? 1 : face == 3 ? 2 : 0);
                 bool emissive = powered || block is Block.Glowstone or Block.SeaLantern or Block.MagmaBlock;
                 byte light = (byte)(255 * (emissive ? .95f : FaceLight[face]));
+                bool translucent = info.Pattern is BlockPattern.Glass or BlockPattern.Water;
+                byte occlusion = emissive || translucent ? Unoccluded : CornerOcclusion(snapshot, local, face);
                 mask[v * size + u] = new(block, info.TextureBlock, variant, (byte)face, light,
-                    info.Pattern == BlockPattern.Glass, info.Transparent, powered);
+                    translucent, info.Transparent, powered, occlusion);
                 exposedFaces++;
             }
 
@@ -98,7 +110,7 @@ public static class ChunkMesher
                 var key = mask[v * size + u];
                 if (key.Block == Block.Air) { u++; continue; }
                 int width = 1, height = 1;
-                if (greedy)
+                if (greedy && key.Mergeable)
                 {
                     while (u + width < size && mask[v * size + u + width] == key) width++;
                     while (v + height < size && MatchingRow(mask, size, u, v + height, width, key)) height++;
@@ -129,6 +141,32 @@ public static class ChunkMesher
         return true;
     }
 
+    /// <summary>Samples the two edge neighbors and the diagonal that touch each corner in front of a face.</summary>
+    static byte CornerOcclusion(ChunkMeshSnapshot snapshot, Cell local, int face)
+    {
+        var normal = FaceOffsets[face];
+        var front = new Cell(local.X + normal.X, local.Y + normal.Y, local.Z + normal.Z);
+        int result = 0;
+        for (int corner = 0; corner < 4; corner++)
+        {
+            var vertex = FaceVertices[face][corner];
+            // Step toward this corner along the two axes that lie in the face.
+            var first = face < 2 ? new Cell(0, Toward(vertex.Y), 0) : new Cell(Toward(vertex.X), 0, 0);
+            var second = face < 4 ? new Cell(0, 0, Toward(vertex.Z)) : new Cell(0, Toward(vertex.Y), 0);
+            bool a = Occludes(first), b = Occludes(second);
+            int open = a && b ? 0 : 3 - (a ? 1 : 0) - (b ? 1 : 0) - (Occludes(first + second) ? 1 : 0);
+            result |= open << corner * 2;
+        }
+        return (byte)result;
+
+        static int Toward(float coordinate) => coordinate > 0 ? 1 : -1;
+        bool Occludes(Cell step)
+        {
+            var block = snapshot.GetHalo(front.X + step.X, front.Y + step.Y, front.Z + step.Z);
+            return block is not (Block.Air or Block.Wire or Block.Lever) && snapshot.Blocks.GetInfo(block).Pattern is not (BlockPattern.Glass or BlockPattern.Water);
+        }
+    }
+
     static bool FaceVisible(BlockRegistry blocks, Block block, Block neighbor)
     {
         if (neighbor is Block.Air or Block.Wire or Block.Lever) return true;
@@ -151,15 +189,17 @@ public static class ChunkMesher
             byte column = (byte)(tile % AtlasColumns), row = (byte)(tile / AtlasColumns);
             // Fractional UV sampling in the shader repeats the atlas tile across the
             // merged rectangle. Each voxel still occupies exactly one tile period.
-            Vertex(0, 0, height);
-            Vertex(1, width, height);
-            Vertex(2, width, 0);
-            Vertex(0, 0, height);
-            Vertex(2, width, 0);
-            Vertex(3, 0, 0);
+            // Split along the brighter diagonal so a single dark corner shades symmetrically.
+            ReadOnlySpan<int> order = key.Corner(0) + key.Corner(2) < key.Corner(1) + key.Corner(3)
+                ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
+            foreach (int corner in order) Vertex(corner);
+            // The water surface is also visible from underneath.
+            if (key.Block == Block.Water && key.Direction == 2)
+                for (int i = order.Length - 1; i >= 0; i--) Vertex(order[i]);
 
-            void Vertex(int corner, float u, float v)
+            void Vertex(int corner)
             {
+                float u = corner is 1 or 2 ? width : 0, v = corner < 2 ? height : 0;
                 var point = origin + corners[corner] * scale;
                 positions.Add(point.X);
                 positions.Add(point.Y);
@@ -169,7 +209,7 @@ public static class ChunkMesher
                 colors.Add(column);
                 colors.Add(row);
                 colors.Add(key.Light);
-                colors.Add(255);
+                colors.Add(OcclusionShade[key.Corner(corner)]);
             }
         }
 

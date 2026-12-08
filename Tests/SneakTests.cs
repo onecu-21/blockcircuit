@@ -88,11 +88,11 @@ public static class SneakTests
 
         body = new PlayerBody { Position = new(10.5f, 6, 10.5f), Flying = true };
         body.Step(platform, Vector3.Zero, 4, false, -1, .1f, sneak: true);
-        Check(!body.Crouching && Math.Abs(body.Position.Y - 5.6f) < .001f && !body.Grounded,
+        Check(!body.Crouching && Math.Abs(body.Position.Y - 5.61f) < .001f && !body.Grounded,
             "Shift descends in flight without switching to a crouched body");
         body.Flying = false;
         body.Step(platform, Vector3.Zero, 4, false, 0, .1f, sneak: true);
-        Check(body.Crouching && body.Position.Y < 5.6f,
+        Check(body.Crouching && body.Position.Y < 5.61f,
             "sneaking in the air does not suspend gravity");
 
         Console.WriteLine($"Sneak tests: {passed} passed.");

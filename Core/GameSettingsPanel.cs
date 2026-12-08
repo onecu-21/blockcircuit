@@ -33,10 +33,10 @@ sealed partial class Game
         Raylib.DrawRectangle(0, 0, screenWidth, screenHeight, new Color(9, 16, 24, 214));
         Raylib.DrawRectangle(x, y, width, height, ink);
         Raylib.DrawRectangle(x, y, 4, height, accent);
-        Raylib.DrawText("SETTINGS", left, y + 25, 30, Color.White);
+        Ui.Text("SETTINGS", left, y + 25, 30, Color.White);
         DrawTextFit("Make movement comfortable and balance detail with performance.", left, y + 65, 15, contentWidth, muted);
 
-        Raylib.DrawText("FRAME RATE LIMIT", left, y + 107, 17, Color.White);
+        Ui.Text("FRAME RATE LIMIT", left, y + 107, 17, Color.White);
         DrawTextFit("Lower limits use less power. Higher limits can make movement smoother.", left, y + 132, 14, contentWidth, muted);
         int[] limits = [30, 60, 120, 144, 240, 0];
         int gap = 8, buttonWidth = (contentWidth - gap * (limits.Length - 1)) / limits.Length;
@@ -117,8 +117,8 @@ sealed partial class Game
         float value, float minimum, float maximum, float step, string valueText)
     {
         DrawTextFit(label, x, y, 17, width - 145, Color.White);
-        int valueWidth = Raylib.MeasureText(valueText, 16);
-        Raylib.DrawText(valueText, x + width - valueWidth, y + 1, 16, accent);
+        int valueWidth = Ui.Measure(valueText, 16);
+        Ui.Text(valueText, x + width - valueWidth, y + 1, 16, accent);
         DrawTextFit(description, x, y + 24, 14, width, muted);
         var hit = new Rectangle(x, y + 41, width, 22);
         var mouse = Raylib.GetMousePosition();

@@ -205,7 +205,7 @@ public sealed class FallingBlockSystem
                     var existing = world.Get(landing);
                     if (existing is Block.Wire or Block.Lever)
                     {
-                        if (!world.Mine(landing) || world.Get(landing) != Block.Air) return false;
+                        if (!world.Break(landing) || world.Get(landing) != Block.Air) return false;
                     }
                     int index = active.IndexOf(block);
                     active.RemoveAt(index);
@@ -279,7 +279,7 @@ public sealed class FallingBlockSystem
             foreach (var cell in state.Pending) { pending.Enqueue(cell); scheduled.Add(cell); }
     }
 
-    static bool Passable(Block block) => block is Block.Air or Block.Wire or Block.Lever;
+    static bool Passable(Block block) => block is Block.Air or Block.Wire or Block.Lever or Block.Water;
     static bool SameColumn(Vector3 first, Vector3 second) => (int)MathF.Floor(first.X) == (int)MathF.Floor(second.X) &&
         (int)MathF.Floor(first.Z) == (int)MathF.Floor(second.Z);
     static Cell PositionCell(Vector3 value) => new((int)MathF.Floor(value.X), (int)MathF.Floor(value.Y), (int)MathF.Floor(value.Z));
@@ -296,20 +296,22 @@ public sealed partial class World
     internal bool DetachFallingBlock(Cell cell, Block expected)
     {
         if (currentEdit is not null || replayingHistory || Get(cell) != expected) return false;
-        Set(cell, Block.Air);
-        return Get(cell) == Block.Air;
+        // Under water the vacated cell fills again instead of leaving an air pocket.
+        Set(cell, cell.TryOffset(new(0, 1, 0), out var above) && Get(above) == Block.Water ? Block.Water : Block.Air);
+        return Get(cell) != expected;
     }
 
     /// <summary>Commit settlement and opaque data before notifying extension listeners.</summary>
     internal bool PlaceFallingBlock(Cell cell, Block block, ContentId id, JsonElement? data)
     {
-        if (currentEdit is not null || replayingHistory || Get(cell) != Block.Air ||
+        if (currentEdit is not null || replayingHistory || Get(cell) is not (Block.Air or Block.Water) ||
             !Registries.Blocks.TryGetBlock(id, out var registered) || registered != block) return false;
         JsonElement? cloned = data?.Clone();
+        var previous = Get(cell);
         Chunks.Set(cell, block);
         if (cloned.HasValue) blockPayloads[cell] = new(id, cloned);
-        Circuits.EnqueueBlockChange(cell, Block.Air, block);
-        Events.Publish(new BlockChangedEvent(this, cell, Block.Air, block));
+        Circuits.EnqueueBlockChange(cell, previous, block);
+        Events.Publish(new BlockChangedEvent(this, cell, previous, block));
         return true;
     }
 }

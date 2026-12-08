@@ -5,7 +5,33 @@ public sealed class PlayerControls
 {
     public const double DoubleTapSeconds = .3;
     double lastJump = double.NegativeInfinity, lastForward = double.NegativeInfinity;
+    public const double UseRepeatSeconds = .2;
+    public const int MiningDelayTicks = 5;
+    double nextUse = double.PositiveInfinity;
+    int miningDelay;
     public bool Sprinting { get; private set; }
+
+    public void StopSprint() => Sprinting = false;
+
+    /// <summary>True on a fresh press, then every four ticks' worth of time while held.</summary>
+    public bool Use(double now, bool pressed, bool held)
+    {
+        if (!pressed && !held) { nextUse = double.PositiveInfinity; return false; }
+        if (!pressed && now < nextUse - 1e-9) return false;
+        nextUse = now + UseRepeatSeconds;
+        return true;
+    }
+
+    /// <summary>Call once per tick. False while waiting after a broken block; releasing clears the wait.</summary>
+    public bool MiningReady(bool held)
+    {
+        if (!held) { miningDelay = 0; return false; }
+        if (miningDelay == 0) return true;
+        miningDelay--;
+        return false;
+    }
+
+    public void BlockMined() => miningDelay = MiningDelayTicks;
 
     public bool Sample(double now, bool jumpPressed, bool forwardPressed, bool forwardHeld, bool sprintHeld, bool sneak)
     {
@@ -30,6 +56,8 @@ public sealed class PlayerControls
     {
         lastJump = lastForward = double.NegativeInfinity;
         Sprinting = false;
+        nextUse = double.PositiveInfinity;
+        miningDelay = 0;
     }
 
     public static bool ShouldUseLever(Block target, bool sneaking) => target == Block.Lever && !sneaking;

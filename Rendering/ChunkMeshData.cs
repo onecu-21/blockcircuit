@@ -7,7 +7,7 @@ public sealed class CpuMeshData
 
     public float[] Positions { get; }
     public float[] TexCoords { get; }
-    // R/G contain raw atlas tile coordinates (0..31), B contains lighting, A is 255.
+    // R/G contain raw atlas tile coordinates (0..31), B contains lighting, A corner occlusion.
     public byte[] Colors { get; }
     public int VertexCount => Positions.Length / 3;
     public int TriangleCount => VertexCount / 3;

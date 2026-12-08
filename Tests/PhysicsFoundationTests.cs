@@ -269,14 +269,15 @@ static class PhysicsFoundationTests
             "30/60/144/240 render FPS produce identical positions, velocities, and ground contact at every walking, jump, collision, and release tick");
 
         var flyer = new PlayerBody { Position = new(20.5f, 5, 20.5f), Flying = true };
-        flyer.Step(floor, Vector3.UnitX, 4, false, 1, dt);
-        check(Math.Abs(flyer.Position.X - 20.7f) < .00001 && Math.Abs(flyer.Position.Y - 5.2f) < .00001 && flyer.VerticalVelocity == 0,
-            "flight moves at its chosen speed on each axis without applying gravity");
+        flyer.Step(floor, Vector3.UnitX, PhysicsProfile.WalkSpeed, false, 1, dt);
+        check(Math.Abs(flyer.Position.X - 20.549f) < .00001 && Math.Abs(flyer.Position.Y - 5.15f) < .00001 && flyer.VerticalVelocity == 0,
+            "flight accelerates on each axis without applying gravity");
         flyer.Flying = false;
         flyer.Step(floor, Vector3.Zero, 4, false, 0, dt);
         flyer.Step(floor, Vector3.Zero, 4, false, 0, dt);
-        check(flyer.Position.Y < 5.2f && flyer.VerticalVelocity < 0,
-            "leaving flight restores gravity within two fixed ticks");
+        // The 1.8 block/s of remaining lift decays under gravity: +0.09, then +0.0098 blocks.
+        check(Math.Abs(flyer.Position.Y - 5.2498f) < .0001 && Math.Abs(flyer.VerticalVelocity + 1.37592f) < .0001,
+            "leaving flight keeps its lift and gravity reverses it within two fixed ticks");
         flyer.Position = new(22.5f, 6, 22.5f);
         check(flyer.VerticalVelocity == 0 && flyer.HorizontalVelocity == Vector3.Zero,
             "teleporting clears old movement momentum before a new simulation step");
