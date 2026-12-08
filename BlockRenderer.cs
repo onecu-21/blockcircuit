@@ -304,7 +304,7 @@ public sealed class BlockRenderer : IDisposable
     {
         if (Environment.CurrentManagedThreadId != renderThread) throw new InvalidOperationException("GPU resources belong to the render thread.");
     }
-    static readonly Vector3[][] FallingFaces =
+    internal static readonly Vector3[][] CubeFaces =
     [
         [new(1,0,1),new(1,0,0),new(1,1,0),new(1,1,1)],
         [new(0,0,0),new(0,0,1),new(0,1,1),new(0,1,0)],
@@ -341,7 +341,7 @@ public sealed class BlockRenderer : IDisposable
             for (int corner = 0; corner < 4; corner++)
             {
                 Rlgl.TexCoord2f(corner is 0 or 3 ? u0 : u1, corner < 2 ? v1 : v0);
-                var vertex = origin + FallingFaces[face][corner]; Rlgl.Vertex3f(vertex.X, vertex.Y, vertex.Z);
+                var vertex = origin + CubeFaces[face][corner]; Rlgl.Vertex3f(vertex.X, vertex.Y, vertex.Z);
             }
         }
         Rlgl.End();
@@ -364,7 +364,7 @@ public sealed class BlockRenderer : IDisposable
         Rlgl.SetTexture(cracks.Id);
         Rlgl.Begin((int)DrawMode.Quads);
         Rlgl.Color4ub(255, 255, 255, 255);
-        foreach (var face in FallingFaces)
+        foreach (var face in CubeFaces)
         for (int corner = 0; corner < 4; corner++)
         {
             Rlgl.TexCoord2f(corner is 0 or 3 ? u0 : u1, corner < 2 ? 1 : 0);

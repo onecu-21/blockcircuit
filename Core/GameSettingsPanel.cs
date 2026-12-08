@@ -75,6 +75,8 @@ sealed partial class Game
         DrawTextFit(settingsStatus, left, y + 462, 14, contentWidth,
             settingsSaveFailed ? new Color(255, 151, 137, 255) : accent);
         DrawTextFit("Your hotbar and selected slot are saved with these settings.", left, y + 489, 13, contentWidth, muted);
+        DrawTextFit("Skin: drop a 64x64 PNG onto the window.", left, y + 508, 13, contentWidth - 150, muted);
+        if (LocalSkin() is not null && Button(new Rectangle(x + width - 168, y + 496, 140, 32), "REMOVE SKIN")) RemoveSkin();
         int footer = y + height - 56;
         if (Button(new Rectangle(left, footer, 115, 36), "SAVE", true))
         {

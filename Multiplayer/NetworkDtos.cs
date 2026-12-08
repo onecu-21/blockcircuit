@@ -24,7 +24,8 @@ public sealed record NetCommand(NetCommandKind Kind)
     public Cell? Bench { get; init; }
 }
 
-internal sealed record NetHello(int Version,string Fingerprint,string Name,string Password,Guid Identity);
+internal sealed record NetHello(int Version,string Fingerprint,string Name,string Password,Guid Identity,byte[]? Skin=null);
+internal sealed record NetSkin(Guid Id,byte[] Png);
 internal sealed record NetWelcome(int Version,Guid PlayerId,int Seed,bool Streaming,NetPose Spawn,PlayerInventoryState Inventory,GameMode Mode,int GenerationVersion);
 internal sealed record NetChunk(ChunkCoord Coord,ChunkFileData? Data);
 internal sealed record NetPower(Cell Cell,int Level);

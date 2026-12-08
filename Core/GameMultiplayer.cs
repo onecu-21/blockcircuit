@@ -67,7 +67,7 @@ sealed partial class Game
             EnsureNetworkProfile();SaveNetworkProfile();
             if(!int.TryParse(networkPort,out int port))return;
             world.EnableSlotInventory(palette.Hotbar);
-            multiplayerHost=new(world,port,networkPassword,networkName,IPAddress.Any);
+            multiplayerHost=new(world,port,networkPassword,networkName,IPAddress.Any,LocalSkin());
             hostAddresses=string.Join(", ",System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
                 .Where(n=>n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up)
                 .SelectMany(n=>n.GetIPProperties().UnicastAddresses)
@@ -100,7 +100,7 @@ sealed partial class Game
             var completed=connectTask;connectTask=null;
             try{
                 var peer=completed.GetAwaiter().GetResult();
-                multiplayerClient=new(peer,networkName,networkPassword,networkIdentity,world.Registries);
+                multiplayerClient=new(peer,networkName,networkPassword,networkIdentity,world.Registries,LocalSkin());
                 networkStatus="Checking server and loading terrain...";
             }catch(Exception e){networkStatus="Connection failed: "+e.GetBaseException().Message;LeaveMultiplayer();}
             finally{connectCancellation?.Dispose();connectCancellation=null;}
@@ -208,18 +208,7 @@ sealed partial class Game
         foreach(var peer in OtherPlayers()){
             var position=PeerPosition(peer);
             if(Vector3.DistanceSquared(position,feet)>settings.DrawDistance*settings.DrawDistance*4)continue;
-            uint hash=(uint)peer.Id.GetHashCode();var shirt=new Color((byte)(65+hash%110),(byte)(90+(hash>>8)%100),(byte)(110+(hash>>16)%110),(byte)255);
-            Rlgl.PushMatrix();
-            try{
-                Rlgl.Translatef(position.X,position.Y,position.Z);Rlgl.Rotatef(peer.Yaw*180/MathF.PI,0,1,0);
-                Raylib.DrawCube(new(-.12f,.32f,0),.2f,.64f,.25f,ink);
-                Raylib.DrawCube(new(.12f,.32f,0),.2f,.64f,.25f,ink);
-                Raylib.DrawCube(new(0,1.07f,0),.43f,.84f,.26f,shirt);
-                Raylib.DrawCube(new(-.29f,1.07f,0),.14f,.8f,.22f,shirt);Raylib.DrawCube(new(.29f,1.07f,0),.14f,.8f,.22f,shirt);
-                Rlgl.Translatef(0,1.62f,0);Rlgl.Rotatef(-peer.Pitch*180/MathF.PI,1,0,0);
-                Raylib.DrawCube(Vector3.Zero,.38f,.38f,.38f,new Color(211,169,129,255));
-                Raylib.DrawCube(new(-.09f,.04f,.193f),.045f,.04f,.008f,ink);Raylib.DrawCube(new(.09f,.04f,.193f),.045f,.04f,.008f,ink);
-            }finally{Rlgl.PopMatrix();}
+            PeerModel(peer.Id).Draw(position,peer.Yaw,peer.Pitch,WalkSwing(peer.Id,position),1.8f);
         }
     }
     void DrawPeerNames(Camera3D camera)

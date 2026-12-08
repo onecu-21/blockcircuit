@@ -60,6 +60,9 @@ public sealed class MultiplayerHost:IDisposable
     public World World=>world;
     public IReadOnlyList<Vector3> InterestPositions=>connections.Where(p=>p.Active).Select(p=>p.Pose.Position).ToArray();
     public IReadOnlyList<RemotePlayerState> Players=>Roster();
+    /// <summary>Skins by player id, including the host's own.</summary>
+    public IReadOnlyDictionary<Guid,byte[]> Skins=>skins;
+    readonly Dictionary<Guid,byte[]> skins=[];
     sealed record Stamp(Chunk Chunk,long ContentRevision,string Switches);
     sealed class Player(NetPeer peer,double now)
     {
@@ -74,8 +77,9 @@ public sealed class MultiplayerHost:IDisposable
         public PlayerInventory Bag=null!;
         public long Sequence;
         public readonly Dictionary<ChunkCoord,Stamp> Sent=[];
+        public readonly HashSet<Guid> SkinsSent=[];
     }
-    public MultiplayerHost(World world,int port=25565,string password="",string hostName="Host",IPAddress? address=null)
+    public MultiplayerHost(World world,int port=25565,string password="",string hostName="Host",IPAddress? address=null,byte[]? skin=null)
     {
         this.world=world??throw new ArgumentNullException(nameof(world));
         if(world.IsNetworkReplica)throw new ArgumentException("A replica cannot host a world.");
@@ -83,6 +87,7 @@ public sealed class MultiplayerHost:IDisposable
         this.password=password;this.hostName=hostName;world.EnableSlotInventory();world.ClearHistory();
         fingerprint=MultiplayerContent.Fingerprint(world.Registries);recipes=RecipeBook.LoadDefault(world.Registries.Items);
         hostPose=new(world.Spawn(),0,0);
+        if(skin is not null&&SkinFile.TryValidate(skin,out _))skins[LocalPlayerId]=skin.ToArray();
         listener=new NetListener(address??IPAddress.Any,port,MaximumClients);
     }
     void CheckOwner(){if(Environment.CurrentManagedThreadId!=owner)throw new InvalidOperationException("Multiplayer sessions belong to their owner thread.");}
@@ -136,10 +141,16 @@ public sealed class MultiplayerHost:IDisposable
             var p=active[(i+fairness)%active.Length];
             try{
                 int sent=SyncChunks(p,Math.Min(MaximumChunkMessagesPerClientPump,budget));budget-=sent;LastChunkMessages+=sent;
+                SendSkins(p);
                 if(now-p.LastState>=.05){SendState(p);p.LastState=now;}
             }catch(Exception e)when(e is IOException or InvalidDataException or InvalidOperationException or ArgumentException or OverflowException){Reject(p,"Could not synchronize this player.",now);}
         }
         fairness++;if(fairness>1000000)fairness=0;
+    }
+    void SendSkins(Player p)
+    {
+        foreach(var pair in skins)
+            if(pair.Key!=p.Id&&!p.SkinsSent.Contains(pair.Key)&&p.Peer.Send(NetMessage.Create("skin",new NetSkin(pair.Key,pair.Value))))p.SkinsSent.Add(pair.Key);
     }
     void Hello(Player p,NetHello hello,double now)
     {
@@ -159,6 +170,8 @@ public sealed class MultiplayerHost:IDisposable
             var totals=Enumerable.Range(0,counts.Length).ToDictionary(i=>world.Registries.Blocks.GetId((Block)i).ToString(),i=>counts[i],StringComparer.Ordinal);
             p.Bag=PlayerInventory.Migrate(world.Registries.Items,totals,new BlockPaletteModel().Hotbar.Select(world.Registries.Blocks.GetId));p.Pose=SafeSpawn(hostPose,p.Id);p.NeedsSpawnResolution=world.IsStreaming&&!world.IsCellAvailable(new((int)MathF.Floor(p.Pose.Position.X),(int)MathF.Floor(p.Pose.Position.Y),(int)MathF.Floor(p.Pose.Position.Z)));
         }
+        if(hello.Skin is not null&&SkinFile.TryValidate(hello.Skin,out _))skins[p.Id]=hello.Skin;else skins.Remove(p.Id);
+        foreach(var other in connections)other.SkinsSent.Remove(p.Id);
         p.Key=key;p.Name=hello.Name.Trim();p.Active=true;p.LastPose=now;Persist(p);
         p.Peer.Send(NetMessage.Create("welcome",new NetWelcome(NetworkProtocol.Version,p.Id,world.Seed,world.IsStreaming,p.Pose,p.Bag.Capture(),world.Mode,world.GenerationVersion)));
     }
@@ -352,12 +365,14 @@ public sealed class MultiplayerClient:IDisposable
     public NetCommandResult? LastReply {get;private set;}
     public long LastAcknowledgedSequence {get;private set;}
     public int PendingCommands=>pending.Count;
+    readonly Dictionary<Guid,byte[]> skins=[];
+    public IReadOnlyDictionary<Guid,byte[]> Skins=>skins;
     public bool IsConnected=>!disposed&&peer.IsConnected&&Error is null;
-    public MultiplayerClient(NetPeer peer,string name,string password,Guid identity,GameRegistries? registries=null)
+    public MultiplayerClient(NetPeer peer,string name,string password,Guid identity,GameRegistries? registries=null,byte[]? skin=null)
     {
         this.peer=peer??throw new ArgumentNullException(nameof(peer));this.registries=registries??GameRegistries.Default;
         if(!MultiplayerContent.ValidName(name)||password is null||password.Length>64||identity==Guid.Empty)throw new ArgumentException("Invalid player profile.");
-        if(!peer.Send(NetMessage.Create("hello",new NetHello(NetworkProtocol.Version,MultiplayerContent.Fingerprint(this.registries),name.Trim(),password,identity))))Fail("Could not send handshake.");
+        if(!peer.Send(NetMessage.Create("hello",new NetHello(NetworkProtocol.Version,MultiplayerContent.Fingerprint(this.registries),name.Trim(),password,identity,skin))))Fail("Could not send handshake.");
     }
     void CheckOwner(){if(Environment.CurrentManagedThreadId!=owner)throw new InvalidOperationException("Multiplayer sessions belong to their owner thread.");}
     public void Pump(NetPose pose)
@@ -378,6 +393,10 @@ public sealed class MultiplayerClient:IDisposable
                     case "chunk":
                         if(World is null)throw new InvalidDataException("Chunk before welcome.");
                         var chunk=message.Read<NetChunk>();World.ApplyNetworkChunk(chunk.Coord,chunk.Data);break;
+                    case "skin":
+                        var worn=message.Read<NetSkin>();
+                        if(World is null||worn.Id==Guid.Empty||worn.Png is null||!SkinFile.TryValidate(worn.Png,out _)||skins.Count>=64&&!skins.ContainsKey(worn.Id))throw new InvalidDataException("Invalid skin.");
+                        skins[worn.Id]=worn.Png;break;
                     case "state":
                         ApplyState(message.Read<NetState>());break;
                     case "reply":

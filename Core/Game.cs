@@ -54,6 +54,7 @@ sealed partial class Game
             while(!Raylib.WindowShouldClose()&&!exitRequested)
             {
                 PumpMultiplayer();
+                AcceptDroppedSkin();
                 if(!smoke&&FrontendVisible){
                     UpdateFrontend();
                     if(FrontendVisible){
@@ -117,7 +118,7 @@ sealed partial class Game
             }
             if(!smoke&&HasPlayableWorld){LeaveMultiplayer();if(HasPlayableWorld)TrySave();}
         }
-        finally{FinishFrontendJobs();LeaveMultiplayer();StopStreaming(false);renderer.Dispose();Raylib.CloseWindow();}
+        finally{FinishFrontendJobs();LeaveMultiplayer();StopStreaming(false);DisposeSkins();renderer.Dispose();Raylib.CloseWindow();}
         verifier?.Complete(renderer);
         if(gameplaySmoke)FinishGameplaySmoke();
         if(controlsSmoke)FinishControlsSmoke();

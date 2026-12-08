@@ -40,7 +40,7 @@ sealed partial class Game
             {
                 Rlgl.Rotatef(12, 0, 1, 0);
                 Rlgl.Rotatef(24, 1, 0, 0);
-                Raylib.DrawCube(Vector3.Zero, .2f, .2f, .75f, new Color(211, 169, 129, 255));
+                MyModel().DrawArm();
             }
             else
             {
