@@ -14,7 +14,7 @@ foreach ($path in @($published, $output)) {
 if ($output.Equals($published, $comparison) -or $output.StartsWith($published + [IO.Path]::DirectorySeparatorChar, $comparison)) {
     throw 'Release output must be outside the published application directory'
 }
-foreach ($required in @('BlockCircuit.exe', 'BlockCircuit.dll', 'BlockCircuit.runtimeconfig.json', 'Assets/recipes.json', 'Assets/fonts/IBMPlexSans-Medium.ttf', 'Assets/fonts/IBMPlexSans-SemiBold.ttf', 'Assets/fonts/OFL.txt', 'raylib.dll', 'vcruntime140.dll')) {
+foreach ($required in @('BlockCircuit.exe', 'BlockCircuit.dll', 'BlockCircuit.runtimeconfig.json', 'glfw3.dll', 'shaderc_shared.dll', 'Assets/recipes.json', 'Assets/fonts/IBMPlexSans-Medium.ttf', 'Assets/fonts/IBMPlexSans-SemiBold.ttf', 'Assets/fonts/OFL.txt', 'vcruntime140.dll')) {
     if (!(Test-Path -LiteralPath (Join-Path $published $required) -PathType Leaf)) { throw "Missing published file: $required" }
 }
 foreach ($name in @('README.md', 'ENGINE-NOTES.md', 'GRAPHICS-TERRAIN.md', 'LICENSE')) {
@@ -35,7 +35,7 @@ try {
     [IO.Compression.ZipFile]::CreateFromDirectory($published, $temporary)
     $archive = [IO.Compression.ZipFile]::OpenRead($temporary)
     try {
-        foreach ($required in @('BlockCircuit.exe', 'Assets/recipes.json', 'Assets/fonts/IBMPlexSans-Medium.ttf', 'Assets/fonts/IBMPlexSans-SemiBold.ttf', 'Assets/fonts/OFL.txt', 'raylib.dll', 'vcruntime140.dll', 'BUILD-INFO.txt', 'licenses/raylib.txt')) {
+        foreach ($required in @('BlockCircuit.exe', 'Assets/recipes.json', 'Assets/fonts/IBMPlexSans-Medium.ttf', 'Assets/fonts/IBMPlexSans-SemiBold.ttf', 'Assets/fonts/OFL.txt', 'glfw3.dll', 'shaderc_shared.dll', 'vcruntime140.dll', 'BUILD-INFO.txt', 'licenses/third-party.md', 'licenses/Apache-2.0.txt')) {
             if ($null -eq $archive.GetEntry($required)) { throw "ZIP is missing $required" }
         }
     } finally { $archive.Dispose() }

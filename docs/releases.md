@@ -35,7 +35,7 @@ git switch Developing
 
 태그와 제목은 워크플로 실행 번호로 만든다. 예를 들어 태그 build-42, 제목 BlockCircuit build-42다. 자동 빌드 번호이며 프로젝트의 의미적 버전과는 별도로 관리한다.
 
-- BlockCircuit-windows-x64.zip: self-contained .NET 10 Windows x64 게임, Raylib·VC 런타임, 레시피, 라이선스와 문서. 전체 압축을 풀고 BlockCircuit.exe를 실행한다.
+- BlockCircuit-windows-x64.zip: self-contained .NET 10 Windows x64 게임, GLFW·shaderc·VC 런타임, 레시피, 라이선스와 문서. 전체 압축을 풀고 BlockCircuit.exe를 실행한다.
 - BlockCircuit-source.zip: 검사한 checkout의 커밋에서 git archive로 만든 소스. 로컬 미커밋 파일이나 bin/obj/artifacts를 섞지 않는다.
 - SHA256SUMS.txt: 두 ZIP의 SHA256 값.
 

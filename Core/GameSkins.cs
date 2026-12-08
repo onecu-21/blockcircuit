@@ -1,5 +1,5 @@
 using System.Numerics;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -54,7 +54,7 @@ sealed partial class Game
     /// <summary>Leg swing in degrees, advanced by the distance walked since the last frame.</summary>
     float WalkSwing(Guid id, Vector3 position)
     {
-        double now = Raylib.GetTime();
+        double now = Gfx.GetTime();
         if (!walks.TryGetValue(id, out var walk)) walk = (position, 0, 0, now);
         float seconds = (float)Math.Clamp(now - walk.Time, .001, .1);
         var moved = position - walk.Position;
@@ -67,12 +67,11 @@ sealed partial class Game
     }
 
     /// <summary>Dropping a 64x64 or 64x32 PNG onto the window changes the skin.</summary>
-    unsafe void AcceptDroppedSkin()
+    void AcceptDroppedSkin()
     {
-        if (!Raylib.IsFileDropped()) return;
-        var dropped = Raylib.LoadDroppedFiles();
-        string? file = dropped.Count == 1 ? System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)dropped.Paths[0]) : null;
-        Raylib.UnloadDroppedFiles(dropped);
+        var dropped = Gfx.TakeDroppedFiles();
+        if (dropped.Length == 0) return;
+        string? file = dropped.Length == 1 ? dropped[0] : null;
         if (file is null || !file.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) { Report("Drop one PNG skin file."); return; }
         try
         {

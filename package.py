@@ -59,9 +59,10 @@ def main():
         ROOT / "Assets" / "recipes.json",
         published / "BlockCircuit.dll",
         published / "BlockCircuit.runtimeconfig.json",
-        published / "raylib.dll",
-        ROOT / "licenses" / "raylib.txt",
-        ROOT / "licenses" / "Raylib-cs.txt",
+        published / "glfw3.dll",
+        published / "shaderc_shared.dll",
+        ROOT / "licenses" / "third-party.md",
+        ROOT / "licenses" / "Apache-2.0.txt",
         *docs,
     ])
     if not sources or not list(ROOT.glob("*.csproj")):

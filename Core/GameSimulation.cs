@@ -1,5 +1,5 @@
 using System.Numerics;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -19,40 +19,40 @@ sealed partial class Game
     }
     void CaptureInput()
     {
-        var mouse=Raylib.GetMouseDelta();yaw-=mouse.X*settings.MouseSensitivity;
+        var mouse=Gfx.GetMouseDelta();yaw-=mouse.X*settings.MouseSensitivity;
         pitch=Math.Clamp(pitch-mouse.Y*settings.MouseSensitivity,-1.5f,1.5f);
         if(NetworkClientActive&&!multiplayerClient!.Ready){actions.Clear();simulationInput.Reset();mineHeld=false;return;}
-        bool jumpPressed=Raylib.IsKeyPressed(KeyboardKey.Space);
-        jumpHeld=Raylib.IsKeyDown(KeyboardKey.Space);
-        sneakHeld=Raylib.IsKeyDown(KeyboardKey.LeftShift);
-        bool forwardHeld=Raylib.IsKeyDown(KeyboardKey.W)&&!Raylib.IsKeyDown(KeyboardKey.S);
-        if(controls.Sample(Raylib.GetTime(),jumpPressed,Raylib.IsKeyPressed(KeyboardKey.W),forwardHeld,
-            Raylib.IsKeyDown(KeyboardKey.LeftControl),sneakHeld)&&world.CanFly)
+        bool jumpPressed=Gfx.IsKeyPressed(KeyboardKey.Space);
+        jumpHeld=Gfx.IsKeyDown(KeyboardKey.Space);
+        sneakHeld=Gfx.IsKeyDown(KeyboardKey.LeftShift);
+        bool forwardHeld=Gfx.IsKeyDown(KeyboardKey.W)&&!Gfx.IsKeyDown(KeyboardKey.S);
+        if(controls.Sample(Gfx.GetTime(),jumpPressed,Gfx.IsKeyPressed(KeyboardKey.W),forwardHeld,
+            Gfx.IsKeyDown(KeyboardKey.LeftControl),sneakHeld)&&world.CanFly)
         {
             simulationInput.QueueFlightToggle();jumpPressed=false;
             Notice((player.Flying^simulationInput.FlightTogglePending)?"Flight ON: SPACE up, SHIFT down. Double SPACE to land.":"Flight OFF: gravity enabled.");
         }
         var forward=new Vector3(MathF.Sin(yaw),0,MathF.Cos(yaw));var right=new Vector3(-forward.Z,0,forward.X);
         moveDirection=Vector3.Zero;
-        if(Raylib.IsKeyDown(KeyboardKey.W))moveDirection+=forward;if(Raylib.IsKeyDown(KeyboardKey.S))moveDirection-=forward;
-        if(Raylib.IsKeyDown(KeyboardKey.D))moveDirection+=right;if(Raylib.IsKeyDown(KeyboardKey.A))moveDirection-=right;
+        if(Gfx.IsKeyDown(KeyboardKey.W))moveDirection+=forward;if(Gfx.IsKeyDown(KeyboardKey.S))moveDirection-=forward;
+        if(Gfx.IsKeyDown(KeyboardKey.D))moveDirection+=right;if(Gfx.IsKeyDown(KeyboardKey.A))moveDirection-=right;
         moveSpeed=(sneakHeld||player.Crouching)&&!(player.Flying^simulationInput.FlightTogglePending)?PhysicsProfile.SneakSpeed:controls.Sprinting?PhysicsProfile.SprintSpeed:PhysicsProfile.WalkSpeed;
-        bool control=Raylib.IsKeyDown(KeyboardKey.LeftControl)||Raylib.IsKeyDown(KeyboardKey.RightControl);
+        bool control=Gfx.IsKeyDown(KeyboardKey.LeftControl)||Gfx.IsKeyDown(KeyboardKey.RightControl);
         flyVertical=(jumpHeld?1:0)-(sneakHeld?1:0);
         simulationInput.Sample(moveDirection,moveSpeed,jumpPressed,jumpHeld,flyVertical,sneakHeld);
-        mineHeld=Raylib.IsMouseButtonDown(MouseButton.Left);
-        if(Raylib.IsMouseButtonPressed(MouseButton.Left))view.Swing();
+        mineHeld=Gfx.IsMouseButtonDown(MouseButton.Left);
+        if(Gfx.IsMouseButtonPressed(MouseButton.Left))view.Swing();
         SyncHotbar();
-        for(int i=0;i<palette.Hotbar.Length;i++)if(Raylib.IsKeyPressed((KeyboardKey)((int)KeyboardKey.One+i)))palette.SelectedSlot=i;
-        palette.SelectedSlot=PlayerControls.ScrollSlot(palette.SelectedSlot,Raylib.GetMouseWheelMove(),palette.Hotbar.Length);
-        if(control&&Raylib.IsKeyPressed(KeyboardKey.Z))actions.Enqueue(new(ActionKind.Undo,default));
-        if(control&&Raylib.IsKeyPressed(KeyboardKey.Y))actions.Enqueue(new(ActionKind.Redo,default));
-        if(Raylib.IsKeyPressed(KeyboardKey.Q))actions.Enqueue(new(ActionKind.Drop,default,Slot:palette.SelectedSlot,Whole:control));
+        for(int i=0;i<palette.Hotbar.Length;i++)if(Gfx.IsKeyPressed((KeyboardKey)((int)KeyboardKey.One+i)))palette.SelectedSlot=i;
+        palette.SelectedSlot=PlayerControls.ScrollSlot(palette.SelectedSlot,Gfx.GetMouseWheelMove(),palette.Hotbar.Length);
+        if(control&&Gfx.IsKeyPressed(KeyboardKey.Z))actions.Enqueue(new(ActionKind.Undo,default));
+        if(control&&Gfx.IsKeyPressed(KeyboardKey.Y))actions.Enqueue(new(ActionKind.Redo,default));
+        if(Gfx.IsKeyPressed(KeyboardKey.Q))actions.Enqueue(new(ActionKind.Drop,default,Slot:palette.SelectedSlot,Whole:control));
         if(world.Raycast(CurrentEye(),Forward) is {} hit)
         {
-            if(Raylib.IsMouseButtonPressed(MouseButton.Middle))PickBlock(world.Get(hit.Hit));
-            bool usePressed=Raylib.IsMouseButtonPressed(MouseButton.Right);
-            if(controls.Use(Raylib.GetTime(),usePressed,Raylib.IsMouseButtonDown(MouseButton.Right)))
+            if(Gfx.IsMouseButtonPressed(MouseButton.Middle))PickBlock(world.Get(hit.Hit));
+            bool usePressed=Gfx.IsMouseButtonPressed(MouseButton.Right);
+            if(controls.Use(Gfx.GetTime(),usePressed,Gfx.IsMouseButtonDown(MouseButton.Right)))
             {
                 // Holding the button repeats placement only; tables and levers need a fresh click.
                 bool table=world.Items is not null&&world.Get(hit.Hit)==Block.CraftingTable&&!sneakHeld;

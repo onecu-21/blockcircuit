@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Block Circuit is a voxel sandbox (mining, building, lever/wire/lamp circuits, crafting, direct-IP multiplayer) in C# / .NET 10 with Raylib-cs 6.1.0 (OpenGL 3.3). It is a single project with no solution file, test framework or linter. README and `docs/` are written in Korean; in-game UI text is English.
+Block Circuit is a voxel sandbox (mining, building, lever/wire/lamp circuits, crafting, direct-IP multiplayer) in C# / .NET 10 rendering with Vulkan 1.1 through Silk.NET (`Graphics/`). It is a single project with no solution file, test framework or linter. README and `docs/` are written in Korean; in-game UI text is English.
 
 ## Commands
 
@@ -22,7 +22,7 @@ Tests are command-line modes of the game executable, dispatched in `Program.cs`.
 - Headless suites: `--self-test`, `--engine-tests`, `--gameplay-tests`, `--terrain-tests`, `--controls-tests`, `--streaming-tests`, `--inventory-tests`, `--multiplayer-tests`, `--startup-tests`, `--mod-tests <dir with the example mod DLL>`.
 - Narrower subsets: `--chunk-tests`, `--registry-tests`, `--falling-tests`.
 - There is no per-test filter. To run a single test class, use a flag that maps to it or temporarily add one in `Program.cs`.
-- `--*-smoke-test` modes need a display and GL context (CI uses Xvfb). They do not load or overwrite user saves.
+- `--*-smoke-test` modes need a display and a Vulkan 1.1 driver (CI uses Xvfb, Mesa lavapipe and the validation layer via `BLOCKCIRCUIT_VK_VALIDATION=1`). They do not load or overwrite user saves.
 - A misspelled flag is not rejected: it launches the normal game (or smoke mode if it ends in `smoke-test`).
 - Benchmarks and smoke tests write JSON/PNG into the current directory, and some of those files are tracked at the repo root. `validate.ps1` runs them from `artifacts/validation/` to avoid overwriting them.
 - A new suite must be added to `Program.cs`, `scripts/validate.ps1`, and both jobs (Linux and Windows) in `.github/workflows/build.yml`.
@@ -33,7 +33,11 @@ Tests are command-line modes of the game executable, dispatched in `Program.cs`.
 
 - `Game` (global namespace) is one large `partial class` spread over `Core/*.cs` and `BlockPalette.cs`. It owns the window, frame loop, UI, input, and the lifetime of world, renderer, streamer and network sessions. Some native smoke tests are partials of it too.
 - `World` (namespace `BlockCircuit`) is a `partial class` split between `World.cs` and `World/*.cs` (streaming, persistence, inventory, networking, falling blocks).
-- Simulation code (`World/`, `Physics/`, `Circuits/`, `Inventory/`, `Content/`, CPU meshing in `Rendering/ChunkMesher.cs`) runs without a window, which is what makes the headless suites possible. Keep Raylib input and GPU calls out of it.
+- Simulation code (`World/`, `Physics/`, `Circuits/`, `Inventory/`, `Content/`, CPU meshing in `Rendering/ChunkMesher.cs`) runs without a window, which is what makes the headless suites possible. Keep window, input and GPU calls out of it.
+
+### Graphics
+
+`Graphics/` is the only code that talks to Vulkan and GLFW: `Gfx` (window, input, 2D and 3D shapes, textures, screenshots), `Imm` (immediate quads and a matrix stack) and `Gpu` (device, one frame in flight, offscreen 4x MSAA target blitted to the window). GLSL in `Shaders.cs` is compiled at startup. `ChunkMesh.Update` must run between `BeginDrawing` and that mesh's first draw. Screenshots read the last finished frame, so take them after `EndDrawing`.
 
 ### Tick and threading
 

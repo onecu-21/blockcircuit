@@ -1,6 +1,6 @@
 # Block Circuit — .NET 복셀 샌드박스
 
-C# / .NET 10 + Raylib로 만든 싱글플레이·IP 직접 접속 멀티플레이 3D 게임입니다. 광질, 블록 건축, 레버·전선·램프 회로를 지원합니다. 마인크래프트에서 영감을 얻은 독립 프로토타입이며, 원작의 코드나 리소스를 사용하지 않습니다.
+C# / .NET 10 + Vulkan으로 만든 싱글플레이·IP 직접 접속 멀티플레이 3D 게임입니다. 광질, 블록 건축, 레버·전선·램프 회로를 지원합니다. 마인크래프트에서 영감을 얻은 독립 프로토타입이며, 원작의 코드나 리소스를 사용하지 않습니다.
 
 현재 **설치 가능한 블록 179종과 막대 아이템**, 36칸 슬롯 인벤토리(핫바 9칸 포함), 2×2/3×3 제작을 지원합니다. 기존 검색·분류 블록 라이브러리와 절차적 픽셀 텍스처도 유지합니다. 새 월드의 블록별 시작 수량은 128개이며, 핫바에 담지 못한 재료는 보관함에서 꺼낼 수 있습니다.
 
@@ -33,7 +33,7 @@ C# / .NET 10 + Raylib로 만든 싱글플레이·IP 직접 접속 멀티플레�
 
 ## Windows 실행
 
-`BlockCircuit-windows-x64.zip`을 **전체 압축 해제**하고 `BlockCircuit.exe`를 실행하세요. .NET을 별도로 설치할 필요가 없습니다. Windows x64와 OpenGL 3.3을 지원하는 그래픽 환경이 필요합니다. Windows의 실제 OpenGL 창과 self-contained 배포 실행 파일의 시작 흐름을 검증했습니다. 새 자동 릴리스의 GitHub 서버 실행 결과는 첫 main push 후 확인할 수 있습니다.
+`BlockCircuit-windows-x64.zip`을 **전체 압축 해제**하고 `BlockCircuit.exe`를 실행하세요. .NET을 별도로 설치할 필요가 없습니다. Windows x64와 Vulkan 1.1을 지원하는 그래픽 환경이 필요합니다. Windows의 실제 OpenGL 창과 self-contained 배포 실행 파일의 시작 흐름을 검증했습니다. 새 자동 릴리스의 GitHub 서버 실행 결과는 첫 main push 후 확인할 수 있습니다.
 
 ## IP 직접 접속 멀티플레이
 
@@ -177,7 +177,7 @@ Fabric과 같은 구조의 C# 모드 API가 있습니다(Java Fabric 모드는 �
 dotnet run -c Release
 ```
 
-Linux는 데스크톱 디스플레이와 OpenGL/X11 관련 라이브러리가 필요합니다. Windows/Linux x64를 대상으로 하며, macOS에서의 실행은 검증하지 않았습니다.
+Linux는 데스크톱 디스플레이와 Vulkan 드라이버, X11 관련 라이브러리가 필요합니다. Windows/Linux x64를 대상으로 하며, macOS에서의 실행은 검증하지 않았습니다.
 
 ```bash
 dotnet build -c Release
@@ -222,7 +222,7 @@ dotnet run -c Release -- --terrain-smoke-test
 | `--palette-smoke-test` | `palette-preview.png` | 블록 라이브러리 |
 | `--showcase-smoke-test` | `blocks-preview.png` | 전체 블록 전시 |
 
-실제 OpenGL 컨텍스트에서 GPU 캐시의 갱신과 수명을 확인하려면 다음 명령을 실행합니다.
+실제 Vulkan 장치에서 GPU 캐시의 갱신과 수명을 확인하려면 다음 명령을 실행합니다.
 
 ```bash
 dotnet run -c Release -- --engine-smoke-test
@@ -244,4 +244,4 @@ python3 package.py
 
 패키징 전에 위의 세 기본 미리보기 명령을 실행하세요. `package.py`는 상위 폴더에 `BlockCircuit-windows-x64.zip`과 `BlockCircuit-source.zip`을 만들고 ZIP 무결성을 확인합니다. Windows ZIP에는 실행에 필요한 .NET 런타임, README, 엔진 노트와 라이선스가 포함됩니다. 소스 ZIP에는 Assets/recipes.json을 포함한 콘텐츠 자원과 하위 폴더의 모든 C# 소스, 프로젝트 파일, 설명서, 패키징 스크립트, 라이선스와 미리보기 이미지가 포함됩니다. 존재하는 측정 JSON도 두 ZIP에 함께 포함하고, `engine-preview.png`·`gameplay-preview.png`·`terrain-preview.png`·`controls-preview.png`는 소스 ZIP에 추가합니다. `bin/`, `obj/`, `dist/`의 소스 파일은 제외합니다.
 
-Raylib는 zlib/libpng 라이선스, Raylib-cs는 zlib 라이선스로 배포됩니다. 화면 글꼴 IBM Plex Sans는 SIL Open Font License 1.1이며 전문은 `Assets/fonts/OFL.txt`에 있습니다. 라이선스 전문은 `licenses/`에 있고, 코드의 종속성은 프로젝트 파일에 명시되어 있습니다.
+서드파티 구성 요소의 라이선스는 `licenses/`에 있습니다. 화면 글꼴 IBM Plex Sans는 SIL Open Font License 1.1이며 전문은 `Assets/fonts/OFL.txt`에 있습니다. 라이선스 전문은 `licenses/`에 있고, 코드의 종속성은 프로젝트 파일에 명시되어 있습니다.

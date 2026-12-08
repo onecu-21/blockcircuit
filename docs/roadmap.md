@@ -1,6 +1,6 @@
 # Major Engine & Gameplay Expansion 로드맵
 
-대상: C# / .NET 10, Raylib-cs / OpenGL, Windows x64 우선과 Linux 호환 유지.
+대상: C# / .NET 10, Vulkan(Silk.NET), Windows x64 우선과 Linux 호환 유지.
 상태 기준: Phase 05, IP 멀티플레이 및 처음 실행·월드 생성 UX 검증 완료 시점, 2026-11-06 (Asia/Seoul).
 
 ## 공통 진행 규칙

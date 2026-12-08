@@ -1,15 +1,15 @@
 using System.Net;
 using System.Numerics;
 using System.Text.Json;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
 {
     public void RunMultiplayerSmoke()
     {
-        Raylib.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
-        Raylib.InitWindow(1280,800,"Block Circuit | multiplayer validation");Raylib.SetWindowMinSize(960,640);Raylib.SetTargetFPS(60);Raylib.SetExitKey(KeyboardKey.Null);
+        Gfx.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
+        Gfx.InitWindow(1280,800,"Block Circuit | multiplayer validation");Gfx.SetWindowMinSize(960,640);Gfx.SetTargetFPS(60);Gfx.SetExitKey(KeyboardKey.Null);
         renderer=new BlockRenderer();
         world=new World(false);world.EnableSlotInventory();
         for(int x=0;x<40;x++)for(int z=0;z<40;z++)world.Set(new(x,0,z),Block.Stone);
@@ -62,13 +62,13 @@ sealed partial class Game
                                 stage=5;stageFrame=frames;
                             }break;
                         case 5:
-                            if(frames-stageFrame>=8){Raylib.TakeScreenshot("multiplayer-host-preview.png");multiplayerOpen=false;stage=6;stageFrame=frames;}
+                            if(frames-stageFrame>=8){Gfx.TakeScreenshot("multiplayer-host-preview.png");multiplayerOpen=false;stage=6;stageFrame=frames;}
                             break;
                         case 6:
-                            if(frames-stageFrame>=8){Raylib.TakeScreenshot("multiplayer-world-preview.png");guest.inventoryOpen=true;stage=7;stageFrame=frames;}
+                            if(frames-stageFrame>=8){Gfx.TakeScreenshot("multiplayer-world-preview.png");guest.inventoryOpen=true;stage=7;stageFrame=frames;}
                             break;
                         case 7:
-                            if(frames-stageFrame>=8){Raylib.TakeScreenshot("multiplayer-inventory-preview.png");guest.inventoryOpen=false;stage=8;stageFrame=frames;}
+                            if(frames-stageFrame>=8){Gfx.TakeScreenshot("multiplayer-inventory-preview.png");guest.inventoryOpen=false;stage=8;stageFrame=frames;}
                             break;
                     }
                 }
@@ -82,7 +82,7 @@ sealed partial class Game
             if(!restored)throw new InvalidOperationException("Leaving the session changed the guest's original solo world.");
         }catch(Exception e){failure=e.ToString();}
         finally{
-            guest.LeaveMultiplayer();LeaveMultiplayer();guest.renderer.Dispose();renderer.Dispose();Raylib.CloseWindow();
+            guest.LeaveMultiplayer();LeaveMultiplayer();guest.renderer.Dispose();renderer.Dispose();Gfx.CloseWindow();
         }
         bool resources=renderer.GpuBufferCount==0&&guest.renderer.GpuBufferCount==0&&renderer.GpuAllocationCount==renderer.ReleasedMeshCount&&guest.renderer.GpuAllocationCount==guest.renderer.ReleasedMeshCount;
         File.WriteAllText("multiplayer-smoke-results.json",JsonSerializer.Serialize(new{

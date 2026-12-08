@@ -1,5 +1,5 @@
 using System.Numerics;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -27,35 +27,35 @@ sealed partial class Game
             Position = Vector3.Zero, Target = -Vector3.UnitZ, Up = Vector3.UnitY,
             FovY = 70, Projection = CameraProjection.Perspective
         };
-        Raylib.BeginMode3D(camera);
+        Gfx.BeginMode3D(camera);
         // A single convex box needs only back-face culling, so it can ignore world depth.
-        Rlgl.DrawRenderBatchActive();
-        Rlgl.DisableDepthTest();
-        Rlgl.PushMatrix();
+        Imm.DrawRenderBatchActive();
+        Imm.DisableDepthTest();
+        Imm.PushMatrix();
         try
         {
-            Rlgl.Translatef(.62f - swing * .25f + bob.X, -.52f - swing * .12f + bob.Y, -1.05f - swing * .15f);
-            Rlgl.Rotatef(-swing * 55, 1, 0, 0);
+            Imm.Translatef(.62f - swing * .25f + bob.X, -.52f - swing * .12f + bob.Y, -1.05f - swing * .15f);
+            Imm.Rotatef(-swing * 55, 1, 0, 0);
             if (held == Block.Air)
             {
-                Rlgl.Rotatef(12, 0, 1, 0);
-                Rlgl.Rotatef(24, 1, 0, 0);
+                Imm.Rotatef(12, 0, 1, 0);
+                Imm.Rotatef(24, 1, 0, 0);
                 MyModel().DrawArm();
             }
             else
             {
-                Rlgl.Rotatef(18, 1, 0, 0);
-                Rlgl.Rotatef(42, 0, 1, 0);
-                Rlgl.Scalef(.29f, .29f, .29f);
+                Imm.Rotatef(18, 1, 0, 0);
+                Imm.Rotatef(42, 0, 1, 0);
+                Imm.Scalef(.29f, .29f, .29f);
                 renderer.DrawHeldCube(world.Registries.Blocks.GetInfo(held).TextureBlock);
             }
         }
         finally
         {
-            Rlgl.PopMatrix();
-            Rlgl.DrawRenderBatchActive();
-            Rlgl.EnableDepthTest();
-            Raylib.EndMode3D();
+            Imm.PopMatrix();
+            Imm.DrawRenderBatchActive();
+            Imm.EnableDepthTest();
+            Gfx.EndMode3D();
         }
     }
 }

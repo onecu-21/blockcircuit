@@ -1,14 +1,14 @@
 using System.Numerics;
 using System.Text.Json;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
 {
     public void RunInventorySmoke()
     {
-        Raylib.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
-        Raylib.InitWindow(1280,800,"Block Circuit | inventory validation");Raylib.SetWindowMinSize(960,640);Raylib.SetTargetFPS(60);Raylib.SetExitKey(KeyboardKey.Null);
+        Gfx.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
+        Gfx.InitWindow(1280,800,"Block Circuit | inventory validation");Gfx.SetWindowMinSize(960,640);Gfx.SetTargetFPS(60);Gfx.SetExitKey(KeyboardKey.Null);
         renderer=new BlockRenderer();
         world=new World(false);System.Array.Clear(world.Inventory);world.EnableSlotInventory();SyncHotbar();
         feet=world.Spawn();previousFeet=feet;
@@ -24,7 +24,7 @@ sealed partial class Game
                 var timer=System.Diagnostics.Stopwatch.StartNew();
                 if(frame==20){
                     if(recipeBook.Find(bag,2)?.Result.Id!=new ContentId("blockcircuit:crafting_table"))throw new InvalidOperationException("Personal recipe preview failed.");
-                    Raylib.TakeScreenshot("inventory-preview.png");
+                    Gfx.TakeScreenshot("inventory-preview.png");
                     crafted=recipeBook.Craft(bag,2,true,true);
                     if(crafted!=2)throw new InvalidOperationException("Table crafting did not conserve inputs.");
                     bag.TryAdd(new(new("blockcircuit:coal"),9));
@@ -33,7 +33,7 @@ sealed partial class Game
                 }
                 if(frame==45){
                     if(recipeBook.Find(bag,3)?.Result.Id!=new ContentId("blockcircuit:coal_block"))throw new InvalidOperationException("Workbench preview failed.");
-                    Raylib.TakeScreenshot("crafting-preview.png");
+                    Gfx.TakeScreenshot("crafting-preview.png");
                     if(recipeBook.Craft(bag,3,true)!=1)throw new InvalidOperationException("Workbench craft failed.");
                     if(!world.DropItem(new(ItemArea.Storage,0),1,feet+new Vector3(0,.5f,-1)))throw new InvalidOperationException("Q-style drop failed.");
                     dropped=world.DroppedItems.Count==1;
@@ -43,12 +43,12 @@ sealed partial class Game
                     if(!saved)throw new InvalidOperationException("UI item state did not round trip.");
                 }
                 if(frame==65){libraryView=true;}
-                if(frame==80){Raylib.TakeScreenshot("inventory-library-preview.png");libraryView=false;Raylib.SetWindowSize(960,640);}
+                if(frame==80){Gfx.TakeScreenshot("inventory-library-preview.png");libraryView=false;Gfx.SetWindowSize(960,640);}
                 Render(CurrentEye());
-                if(frame==99)Raylib.TakeScreenshot("inventory-small-preview.png");
+                if(frame==99)Gfx.TakeScreenshot("inventory-small-preview.png");
                 maximumFrame=Math.Max(maximumFrame,timer.Elapsed.TotalMilliseconds);
             }
-        }finally{renderer.Dispose();Raylib.CloseWindow();TestSaveFiles.Cleanup(path);}
+        }finally{renderer.Dispose();Gfx.CloseWindow();TestSaveFiles.Cleanup(path);}
         File.WriteAllText("inventory-smoke-results.json",JsonSerializer.Serialize(new{Passed=true,Frames=100,CraftedTables=crafted,SavedAndRestored=saved,DroppedPickupRendered=dropped,
             MaximumFrameMilliseconds=maximumFrame,RendererDisposed=true},new JsonSerializerOptions{WriteIndented=true}));
         Console.WriteLine("PASS: inventory smoke: 2x2 / 3x3 / library / 960x640, item drop and save round trip.");

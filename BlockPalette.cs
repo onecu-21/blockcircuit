@@ -1,5 +1,5 @@
 using System.Numerics;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 namespace BlockCircuit
@@ -30,15 +30,15 @@ sealed partial class Game
     bool inventoryOpen, searchFocused;
     int palettePage;
     readonly Color muted = new(190,206,217,255), tileColor = new(34,46,58,255);
-    Rectangle PaletteRect => new((Raylib.GetScreenWidth()-Math.Min(1120,Raylib.GetScreenWidth()-40))/2,
-        (Raylib.GetScreenHeight()-Math.Min(700,Raylib.GetScreenHeight()-40))/2,
-        Math.Min(1120,Raylib.GetScreenWidth()-40),Math.Min(700,Raylib.GetScreenHeight()-40));
+    Rectangle PaletteRect => new((Gfx.GetScreenWidth()-Math.Min(1120,Gfx.GetScreenWidth()-40))/2,
+        (Gfx.GetScreenHeight()-Math.Min(700,Gfx.GetScreenHeight()-40))/2,
+        Math.Min(1120,Gfx.GetScreenWidth()-40),Math.Min(700,Gfx.GetScreenHeight()-40));
     void ToggleInventory()
     {
         inventoryOpen=!inventoryOpen;searchFocused=false;mining=null;mineTime=0;
         if(inventoryOpen){libraryView=false;craftingSize=2;craftingBench=null;}
         inventoryGesture.Cancel();
-        if(inventoryOpen)Raylib.EnableCursor();else Raylib.DisableCursor();
+        if(inventoryOpen)Gfx.EnableCursor();else Gfx.DisableCursor();
     }
     void DrawTextFit(string text,int x,int y,int size,int maxWidth,Color color)
     {
@@ -47,34 +47,34 @@ sealed partial class Game
     }
     bool Button(Rectangle r,string text,bool active=false)
     {
-        bool hover=Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(),r);
-        Raylib.DrawRectangleRec(r,active?accent:hover?new Color(51,68,81,255):tileColor);
+        bool hover=Gfx.CheckCollisionPointRec(Gfx.GetMousePosition(),r);
+        Gfx.DrawRectangleRec(r,active?accent:hover?new Color(51,68,81,255):tileColor);
         DrawTextFit(text,(int)r.X+10,(int)r.Y+10,15,(int)r.Width-18,active?ink:Color.White);
-        return hover&&Raylib.IsMouseButtonPressed(MouseButton.Left);
+        return hover&&Gfx.IsMouseButtonPressed(MouseButton.Left);
     }
     void DrawLibrary()
     {
         var r=PaletteRect;int x=(int)r.X,y=(int)r.Y,w=(int)r.Width,h=(int)r.Height;
-        Raylib.DrawRectangle(0,0,Raylib.GetScreenWidth(),Raylib.GetScreenHeight(),new Color(9,16,24,200));
-        Raylib.DrawRectangleRec(r,ink);
-        Raylib.DrawRectangle(x,y,4,h,accent);
+        Gfx.DrawRectangle(0,0,Gfx.GetScreenWidth(),Gfx.GetScreenHeight(),new Color(9,16,24,200));
+        Gfx.DrawRectangleRec(r,ink);
+        Gfx.DrawRectangle(x,y,4,h,accent);
         Ui.Text("BLOCK LIBRARY",x+24,y+21,28,Color.White);
         Ui.Text($"{palette.Blocks.Placeable.Count()} blocks  /  choose a block for your hotbar",x+25,y+57,15,muted);
         if(world.Items is not null&&Button(new(x+w-231,y+20,125,35),"INVENTORY")){libraryView=false;searchFocused=false;return;}
         if(Button(new(x+w-99,y+20,76,35),"CLOSE")){ToggleInventory();return;}
         int gridX=x+180,gridY=y+120,gridW=w-202;
         var search=new Rectangle(gridX,y+79,gridW,32);
-        if(Raylib.IsMouseButtonPressed(MouseButton.Left))searchFocused=Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(),search);
-        Raylib.DrawRectangleRec(search,tileColor);
-        if(searchFocused)Raylib.DrawRectangleLinesEx(search,1,accent);
+        if(Gfx.IsMouseButtonPressed(MouseButton.Left))searchFocused=Gfx.CheckCollisionPointRec(Gfx.GetMousePosition(),search);
+        Gfx.DrawRectangleRec(search,tileColor);
+        if(searchFocused)Gfx.DrawRectangleLinesEx(search,1,accent);
         Ui.Text(palette.Query.Length==0?(searchFocused?"Type a block name...":"Click to search (English names)"):palette.Query+(searchFocused?"_":""),gridX+11,y+88,15,palette.Query.Length>0?Color.White:muted);
         if(searchFocused)
         {
-            int c;while((c=Raylib.GetCharPressed())!=0)if(c>=32&&c<127&&palette.Query.Length<32){palette.Query+=(char)c;palettePage=0;}
-            if(Raylib.IsKeyPressed(KeyboardKey.Backspace)&&palette.Query.Length>0){palette.Query=palette.Query[..^1];palettePage=0;}
-            if(Raylib.IsKeyPressed(KeyboardKey.Enter))searchFocused=false;
+            int c;while((c=Gfx.GetCharPressed())!=0)if(c>=32&&c<127&&palette.Query.Length<32){palette.Query+=(char)c;palettePage=0;}
+            if(Gfx.IsKeyPressed(KeyboardKey.Backspace)&&palette.Query.Length>0){palette.Query=palette.Query[..^1];palettePage=0;}
+            if(Gfx.IsKeyPressed(KeyboardKey.Enter))searchFocused=false;
         }
-        else for(int i=0;i<palette.Hotbar.Length;i++)if(Raylib.IsKeyPressed((KeyboardKey)((int)KeyboardKey.One+i)))palette.SelectedSlot=i;
+        else for(int i=0;i<palette.Hotbar.Length;i++)if(Gfx.IsKeyPressed((KeyboardKey)((int)KeyboardKey.One+i)))palette.SelectedSlot=i;
         if(Button(new(x+23,y+79,140,32),"All blocks",palette.Category==null)){palette.Category=null;palettePage=0;}
         int categoryY=gridY;
         foreach(var category in Enum.GetValues<BlockCategory>())
@@ -85,17 +85,17 @@ sealed partial class Game
         int columns=Math.Max(4,gridW/110),rows=Math.Max(2,(h-238)/86),pageSize=columns*rows;
         var items=palette.Filtered();int pages=Math.Max(1,(items.Length+pageSize-1)/pageSize);
         palettePage=Math.Clamp(palettePage,0,pages-1);
-        float wheel=Raylib.GetMouseWheelMove();
+        float wheel=Gfx.GetMouseWheelMove();
         if(wheel!=0){palettePage=Math.Clamp(palettePage+(wheel<0?1:-1),0,pages-1);searchFocused=false;}
-        if(!searchFocused&&Raylib.IsKeyPressed(KeyboardKey.PageDown))palettePage=Math.Min(pages-1,palettePage+1);
-        if(!searchFocused&&Raylib.IsKeyPressed(KeyboardKey.PageUp))palettePage=Math.Max(0,palettePage-1);
+        if(!searchFocused&&Gfx.IsKeyPressed(KeyboardKey.PageDown))palettePage=Math.Min(pages-1,palettePage+1);
+        if(!searchFocused&&Gfx.IsKeyPressed(KeyboardKey.PageUp))palettePage=Math.Max(0,palettePage-1);
         BlockInfo? hovered=null;int cellW=gridW/columns;
         for(int i=0;i<pageSize&&palettePage*pageSize+i<items.Length;i++)
         {
             var b=items[palettePage*pageSize+i];int bx=gridX+(i%columns)*cellW,by=gridY+(i/columns)*86;
-            var card=new Rectangle(bx,by,cellW-6,80);bool hover=Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(),card);
-            Raylib.DrawRectangleRec(card,hover?new Color(47,65,76,255):tileColor);
-            if(palette.Selected==b.Id)Raylib.DrawRectangleLinesEx(card,2,accent);
+            var card=new Rectangle(bx,by,cellW-6,80);bool hover=Gfx.CheckCollisionPointRec(Gfx.GetMousePosition(),card);
+            Gfx.DrawRectangleRec(card,hover?new Color(47,65,76,255):tileColor);
+            if(palette.Selected==b.Id)Gfx.DrawRectangleLinesEx(card,2,accent);
             renderer.DrawIcon(b.Id,bx+10,by+8,32,world.Registries.Blocks);
             if(!world.InfiniteBlocks)Ui.Text(world.Inventory[(int)b.Id].ToString(),bx+cellW-40,by+12,12,muted);
             string[] words=b.Name.Split(' ');string first=words.Length>1?string.Join(' ',words[..^1]):b.Name;
@@ -105,7 +105,7 @@ sealed partial class Game
             if(hover)
             {
                 hovered=b;
-                if(Raylib.IsMouseButtonPressed(MouseButton.Left)){PickBlock(b.Id);Notice($"{b.Name} selected in slot {palette.SelectedSlot+1}.");}
+                if(Gfx.IsMouseButtonPressed(MouseButton.Left)){PickBlock(b.Id);Notice($"{b.Name} selected in slot {palette.SelectedSlot+1}.");}
             }
         }
         if(items.Length==0)Ui.Text("No matching blocks. Try another name or category.",gridX+10,gridY+25,17,muted);
@@ -119,10 +119,10 @@ sealed partial class Game
         for(int i=0;i<palette.Hotbar.Length;i++)
         {
             int bx=gridX+i*55,by=y+h-39;var slot=new Rectangle(bx,by,49,30);
-            Raylib.DrawRectangleRec(slot,palette.SelectedSlot==i?accent:tileColor);
+            Gfx.DrawRectangleRec(slot,palette.SelectedSlot==i?accent:tileColor);
             renderer.DrawIcon(palette.Hotbar[i],bx+23,by+5,20,world.Registries.Blocks);
             Ui.Text((i+1).ToString(),bx+8,by+8,13,palette.SelectedSlot==i?ink:Color.White);
-            if(Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(),slot)&&Raylib.IsMouseButtonPressed(MouseButton.Left)){palette.SelectedSlot=i;searchFocused=false;}
+            if(Gfx.CheckCollisionPointRec(Gfx.GetMousePosition(),slot)&&Gfx.IsMouseButtonPressed(MouseButton.Left)){palette.SelectedSlot=i;searchFocused=false;}
         }
     }
 }

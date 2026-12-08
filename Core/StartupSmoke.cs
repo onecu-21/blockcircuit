@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Numerics;
 using System.Text.Json;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -12,9 +12,9 @@ sealed partial class Game
     {
         string directory=Path.Combine(Path.GetTempPath(),"blockcircuit-startup-smoke-"+Guid.NewGuid().ToString("N"));
         var game=new Game(dataRoot:directory);
-        Raylib.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
-        Raylib.InitWindow(1280,800,"Block Circuit | startup validation");
-        Raylib.SetWindowMinSize(960,640);Raylib.SetTargetFPS(60);Raylib.SetExitKey(KeyboardKey.Null);Raylib.EnableCursor();
+        Gfx.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
+        Gfx.InitWindow(1280,800,"Block Circuit | startup validation");
+        Gfx.SetWindowMinSize(960,640);Gfx.SetTargetFPS(60);Gfx.SetExitKey(KeyboardKey.Null);Gfx.EnableCursor();
         game.renderer=new BlockRenderer{DrawDistance=32};
         game.settings.DrawDistance=32;
         int checks=0,frames=0,loadingFrames=0;
@@ -31,7 +31,7 @@ sealed partial class Game
             if(game.HasPlayableWorld){game.EnsureStreaming();game.Render(game.CurrentEye());}else game.RenderFrontend();
             frames++;if(game.startup.Screen==StartupScreen.Loading)loadingFrames++;
         }
-        void Capture(string name){Frame();Raylib.TakeScreenshot("startup-"+name+"-preview.png");}
+        void Capture(string name){Frame();Gfx.TakeScreenshot("startup-"+name+"-preview.png");}
         void Enter()
         {
             var timer=Stopwatch.StartNew();
@@ -40,7 +40,7 @@ sealed partial class Game
                 if(!game.HasPlayableWorld&&game.startup.Screen!=StartupScreen.Loading)throw new InvalidOperationException("World launch failed: "+game.frontendStatus);
             }
             Check(game.HasPlayableWorld&&game.SpawnAreaReady(),"selected world enters only after spawn terrain and the renderer are prepared");
-            Check(!Raylib.IsCursorOnScreen()||Raylib.IsCursorHidden(),"world entry captures the mouse");
+            Check(!Gfx.IsCursorOnScreen()||Gfx.IsCursorHidden(),"world entry captures the mouse");
         }
         try
         {
@@ -73,7 +73,7 @@ sealed partial class Game
             var inventory=game.world.Items.Capture();
             game.yaw=.55f;game.pitch=-.12f;var position=game.feet;
             var firstId=game.activeEntry!.Id;string firstPath=game.savePath;
-            game.paused=true;Raylib.EnableCursor();Capture("pause");
+            game.paused=true;Gfx.EnableCursor();Capture("pause");
             Check(game.SaveAndReturnToTitle()&&game.startup.Screen==StartupScreen.Title&&game.renderer.CachedChunkCount==0&&game.streamer is null,
                 "save and quit returns to the title and releases the world's streaming and mesh cache");
             Check(File.Exists(firstPath)&&!File.Exists(Path.Combine(directory,"world.json")),"a named world saves only to its own GUID folder");
@@ -101,9 +101,9 @@ sealed partial class Game
             game.startup.ShowDelete();Capture("delete-confirmation");game.BackFromFrontend();
             Check(game.worldLibrary.List().Count==2&&File.Exists(firstPath),"canceling the delete confirmation preserves both worlds");
             game.worldSearch.Text="Meadow";Check(game.FilteredWorlds().Length==1,"the saved-world search filters by display name");
-            Raylib.SetWindowSize(960,640);Capture("small-world-list");game.BackFromFrontend();Capture("small-title");
+            Gfx.SetWindowSize(960,640);Capture("small-world-list");game.BackFromFrontend();Capture("small-title");
             game.OpenSettings();Capture("options");game.CloseSettings();
-            Check(game.FrontendVisible&&!Raylib.IsCursorHidden(),"closing title options keeps the frontend cursor available");
+            Check(game.FrontendVisible&&!Gfx.IsCursorHidden(),"closing title options keeps the frontend cursor available");
 
             var hostWorld=new World(false);hostWorld.EnableSlotInventory();
             for(int x=0;x<40;x++)for(int z=0;z<40;z++)hostWorld.Set(new(x,0,z),Block.Stone);
@@ -151,7 +151,7 @@ sealed partial class Game
         catch(Exception e){failure=e.ToString();}
         finally
         {
-            game.LeaveMultiplayer();game.FinishFrontendJobs();game.StopStreaming(false);game.renderer.Dispose();Raylib.CloseWindow();
+            game.LeaveMultiplayer();game.FinishFrontendJobs();game.StopStreaming(false);game.renderer.Dispose();Gfx.CloseWindow();
             string full=Path.GetFullPath(directory),temporary=Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
             if(!full.StartsWith(temporary,OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal)||
                !Path.GetFileName(full).StartsWith("blockcircuit-startup-smoke-",StringComparison.Ordinal))throw new InvalidOperationException("Unexpected startup smoke cleanup path.");

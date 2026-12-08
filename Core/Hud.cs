@@ -1,5 +1,5 @@
 using System.Numerics;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -17,14 +17,14 @@ sealed partial class Game
     {
         var panel = new Color(12, 17, 24, 215);
         var soft = new Color(196, 210, 220, 255);
-        string status = $"{world.Mode}    {(int)MathF.Floor(feet.X)}, {(int)MathF.Floor(feet.Y)}, {(int)MathF.Floor(feet.Z)}    {Raylib.GetFPS()} FPS";
-        Raylib.DrawRectangleRounded(new(16, 16, Ui.Measure(status, 16) + 28, 36), .3f, 6, panel);
+        string status = $"{world.Mode}    {(int)MathF.Floor(feet.X)}, {(int)MathF.Floor(feet.Y)}, {(int)MathF.Floor(feet.Z)}    {Gfx.GetFPS()} FPS";
+        Gfx.DrawRectangleRounded(new(16, 16, Ui.Measure(status, 16) + 28, 36), .3f, 6, panel);
         Ui.Text(status, 30, 26, 16, Color.White);
 
         if (helpOpen)
         {
             int left = width - 336;
-            Raylib.DrawRectangleRounded(new(left, 16, 320, 46 + HelpRows.Length * 24), .04f, 6, panel);
+            Gfx.DrawRectangleRounded(new(left, 16, 320, 46 + HelpRows.Length * 24), .04f, 6, panel);
             Ui.Text("Controls", left + 18, 28, 18, accent);
             Ui.Text("H to close", left + 220, 30, 14, soft);
             for (int i = 0; i < HelpRows.Length; i++)
@@ -36,10 +36,10 @@ sealed partial class Game
         else Ui.Pill("H  Controls", width - 78, 16, 15, soft);
 
         int cx = width / 2, cy = height / 2;
-        Raylib.DrawRectangle(cx - 10, cy - 2, 20, 4, new Color(0, 0, 0, 120));
-        Raylib.DrawRectangle(cx - 2, cy - 10, 4, 20, new Color(0, 0, 0, 120));
-        Raylib.DrawRectangle(cx - 9, cy - 1, 18, 2, Color.White);
-        Raylib.DrawRectangle(cx - 1, cy - 9, 2, 18, Color.White);
+        Gfx.DrawRectangle(cx - 10, cy - 2, 20, 4, new Color(0, 0, 0, 120));
+        Gfx.DrawRectangle(cx - 2, cy - 10, 4, 20, new Color(0, 0, 0, 120));
+        Gfx.DrawRectangle(cx - 9, cy - 1, 18, 2, Color.White);
+        Gfx.DrawRectangle(cx - 1, cy - 9, 2, 18, Color.White);
         if (world.IsStreaming && !world.IsCellAvailable(new((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y), (int)MathF.Floor(feet.Z))))
             Ui.Pill("Loading nearby terrain...", cx, cy + 68, 17, accent);
         if (target is { } aimed)
@@ -53,14 +53,14 @@ sealed partial class Game
         SyncHotbar();
         const int slot = 64, step = 68;
         int count = palette.Hotbar.Length, start = cx - (count * step - 4) / 2, top = height - slot - 16;
-        Raylib.DrawRectangleRounded(new(start - 8, top - 8, count * step + 12, slot + 16), .15f, 6, panel);
+        Gfx.DrawRectangleRounded(new(start - 8, top - 8, count * step + 12, slot + 16), .15f, 6, panel);
         for (int i = 0; i < count; i++)
         {
             int x = start + i * step;
             var block = palette.Hotbar[i];
             bool selected = i == palette.SelectedSlot;
-            Raylib.DrawRectangle(x, top, slot, slot, selected ? new Color(72, 92, 108, 255) : new Color(34, 46, 58, 235));
-            if (selected) Raylib.DrawRectangleLinesEx(new(x - 2, top - 2, slot + 4, slot + 4), 3, Color.White);
+            Gfx.DrawRectangle(x, top, slot, slot, selected ? new Color(72, 92, 108, 255) : new Color(34, 46, 58, 235));
+            if (selected) Gfx.DrawRectangleLinesEx(new(x - 2, top - 2, slot + 4, slot + 4), 3, Color.White);
             if (world.Items is { } bag) DrawItem(bag.Slots[i], x + 12, top + 12, 40);
             else renderer.DrawIcon(block, x + 12, top + 12, 40, world.Registries.Blocks);
             Ui.Shadowed((i + 1).ToString(), x + 5, top + 4, 12, soft);
@@ -79,7 +79,7 @@ sealed partial class Game
                 DrawHeart(start + i * 22, top - 34, vitals.Health >= i * 2 + 2 ? 2 : vitals.Health == i * 2 + 1 ? 1 : 0);
             if (vitals.Air < Vitals.MaximumAir)
                 for (int i = 0; i < (vitals.Air * 10 + Vitals.MaximumAir - 1) / Vitals.MaximumAir; i++)
-                    Raylib.DrawCircleLines(start + count * step - 18 - i * 22, top - 26, 8, Color.White);
+                    Gfx.DrawCircleLines(start + count * step - 18 - i * 22, top - 26, 8, Color.White);
             line -= 30;
         }
         string name = world.Items is { } held ? ItemName(held.Slots[palette.SelectedSlot]) : world.Registries.Blocks.GetInfo(palette.Selected).Name;
@@ -97,8 +97,8 @@ sealed partial class Game
         {
             if ((rows[row] & 1 << 8 - column) == 0) continue;
             bool red = fill == 2 || fill == 1 && column <= 4;
-            Raylib.DrawRectangle(x + column * 2 + 1, y + row * 2 + 1, 2, 2, new Color(0, 0, 0, 150));
-            Raylib.DrawRectangle(x + column * 2, y + row * 2, 2, 2, red ? new Color(232, 56, 66, 255) : new Color(62, 66, 74, 255));
+            Gfx.DrawRectangle(x + column * 2 + 1, y + row * 2 + 1, 2, 2, new Color(0, 0, 0, 150));
+            Gfx.DrawRectangle(x + column * 2, y + row * 2, 2, 2, red ? new Color(232, 56, 66, 255) : new Color(62, 66, 74, 255));
         }
     }
 }

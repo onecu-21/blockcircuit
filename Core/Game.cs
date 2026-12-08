@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Diagnostics;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -48,9 +48,10 @@ sealed partial class Game
     void Notice(string text){message=text;messageTime=5;}
     public void Run(bool smoke,bool paletteSmoke=false,bool showcaseSmoke=false,bool engineSmoke=false,bool gameplaySmoke=false,bool terrainSmoke=false,bool controlsSmoke=false)
     {
-        Raylib.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
-        Raylib.InitWindow(1280,800,"Block Circuit | build, mine, connect");
-        Raylib.SetWindowMinSize(960,640);Raylib.SetTargetFPS(smoke?60:settings.TargetFps);Raylib.SetExitKey(KeyboardKey.Null);if(FrontendVisible)Raylib.EnableCursor();else Raylib.DisableCursor();
+        Gfx.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
+        try{Gfx.InitWindow(1280,800,"Block Circuit | build, mine, connect");}
+        catch(Exception error){GameLog.Write(logPath,"graphics",error.Message);throw;}
+        Gfx.SetWindowMinSize(960,640);Gfx.SetTargetFPS(smoke?60:settings.TargetFps);Gfx.SetExitKey(KeyboardKey.Null);if(FrontendVisible)Gfx.EnableCursor();else Gfx.DisableCursor();
         renderer=new BlockRenderer(world.Registries.Blocks){DrawDistance=settings.DrawDistance};
         if(paletteSmoke)ToggleInventory();
         if(showcaseSmoke)SetupShowcase();
@@ -60,16 +61,16 @@ sealed partial class Game
         if(engineSmoke)debugOverlay=true;
         try
         {
-            while(!Raylib.WindowShouldClose()&&!exitRequested)
+            while(!Gfx.WindowShouldClose()&&!exitRequested)
             {
                 PumpMultiplayer();
                 AcceptDroppedSkin();
                 if(!smoke&&FrontendVisible){
                     UpdateFrontend();
                     if(FrontendVisible){
-                        if(Raylib.IsKeyPressed(KeyboardKey.Escape))BackFromFrontend();
+                        if(Gfx.IsKeyPressed(KeyboardKey.Escape))BackFromFrontend();
                         RenderFrontend();
-                        if(Raylib.IsKeyPressed(KeyboardKey.F2))TryScreenshot();
+                        if(Gfx.IsKeyPressed(KeyboardKey.F2))TryScreenshot();
                         continue;
                     }
                 }
@@ -77,37 +78,37 @@ sealed partial class Game
                 verifier?.BeforeFrame(world,frames);
                 if(gameplaySmoke)AdvanceGameplaySmoke(frames);
                 if(controlsSmoke)AdvanceControlsSmoke(frames);
-                if(Raylib.IsKeyPressed(KeyboardKey.F1))hudHidden=!hudHidden;
-                if(!inventoryOpen&&!settingsOpen&&!multiplayerOpen&&!newWorldOpen&&Raylib.IsKeyPressed(KeyboardKey.H))helpOpen=!helpOpen;
-                if(Raylib.IsKeyPressed(KeyboardKey.F3))debugOverlay=!debugOverlay;
-                if(Raylib.IsKeyPressed(KeyboardKey.F4))circuitDebug=!circuitDebug;
-                double frameSeconds=Raylib.GetFrameTime();if(!double.IsFinite(frameSeconds)||frameSeconds<0)frameSeconds=0;messageTime-=(float)Math.Min(frameSeconds,.25);
+                if(Gfx.IsKeyPressed(KeyboardKey.F1))hudHidden=!hudHidden;
+                if(!inventoryOpen&&!settingsOpen&&!multiplayerOpen&&!newWorldOpen&&Gfx.IsKeyPressed(KeyboardKey.H))helpOpen=!helpOpen;
+                if(Gfx.IsKeyPressed(KeyboardKey.F3))debugOverlay=!debugOverlay;
+                if(Gfx.IsKeyPressed(KeyboardKey.F4))circuitDebug=!circuitDebug;
+                double frameSeconds=Gfx.GetFrameTime();if(!double.IsFinite(frameSeconds)||frameSeconds<0)frameSeconds=0;messageTime-=(float)Math.Min(frameSeconds,.25);
                 bool uiToggled=false;
-                bool control=Raylib.IsKeyDown(KeyboardKey.LeftControl)||Raylib.IsKeyDown(KeyboardKey.RightControl);
-                bool screenshotRequested=!smoke&&Raylib.IsKeyPressed(KeyboardKey.F2);
-                if(Raylib.IsKeyPressed(KeyboardKey.Escape))
+                bool control=Gfx.IsKeyDown(KeyboardKey.LeftControl)||Gfx.IsKeyDown(KeyboardKey.RightControl);
+                bool screenshotRequested=!smoke&&Gfx.IsKeyPressed(KeyboardKey.F2);
+                if(Gfx.IsKeyPressed(KeyboardKey.Escape))
                 {
                     if(multiplayerOpen)CloseMultiplayer();
                     else if(newWorldOpen)CloseNewWorld();
                     else if(settingsOpen)CloseSettings();
                     else if(inventoryOpen)ToggleInventory();
-                    else {paused=!paused;if(paused)Raylib.EnableCursor();else Raylib.DisableCursor();}
+                    else {paused=!paused;if(paused)Gfx.EnableCursor();else Gfx.DisableCursor();}
                     uiToggled=true;
                 }
-                if(!smoke&&Raylib.IsKeyPressed(KeyboardKey.F8)){if(multiplayerOpen)CloseMultiplayer();else OpenMultiplayer();uiToggled=true;}
-                if(!multiplayerOpen&&!newWorldOpen&&Raylib.IsKeyPressed(KeyboardKey.F10))
+                if(!smoke&&Gfx.IsKeyPressed(KeyboardKey.F8)){if(multiplayerOpen)CloseMultiplayer();else OpenMultiplayer();uiToggled=true;}
+                if(!multiplayerOpen&&!newWorldOpen&&Gfx.IsKeyPressed(KeyboardKey.F10))
                 {if(settingsOpen)CloseSettings();else OpenSettings();uiToggled=true;}
-                if(!smoke&&!multiplayerOpen&&Raylib.IsKeyPressed(KeyboardKey.F6)){if(newWorldOpen)CloseNewWorld();else OpenNewWorld();uiToggled=true;}
-                if(!paused&&!multiplayerOpen&&!settingsOpen&&!newWorldOpen&&(!inventoryOpen||!searchFocused)&&Raylib.IsKeyPressed(KeyboardKey.E)){ToggleInventory();uiToggled=true;}
-                if(!multiplayerOpen&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&Raylib.IsKeyPressed(KeyboardKey.F5)){CyclePerspective();uiToggled=true;}
+                if(!smoke&&!multiplayerOpen&&Gfx.IsKeyPressed(KeyboardKey.F6)){if(newWorldOpen)CloseNewWorld();else OpenNewWorld();uiToggled=true;}
+                if(!paused&&!multiplayerOpen&&!settingsOpen&&!newWorldOpen&&(!inventoryOpen||!searchFocused)&&Gfx.IsKeyPressed(KeyboardKey.E)){ToggleInventory();uiToggled=true;}
+                if(!multiplayerOpen&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&Gfx.IsKeyPressed(KeyboardKey.F5)){CyclePerspective();uiToggled=true;}
                 if(!smoke&&!multiplayerOpen&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&control)
                 {
-                    if(Raylib.IsKeyPressed(KeyboardKey.S)&&!Raylib.IsKeyDown(KeyboardKey.W)){TrySave();uiToggled=true;}
-                    if(Raylib.IsKeyPressed(KeyboardKey.O)){TryLoad();uiToggled=true;}
+                    if(Gfx.IsKeyPressed(KeyboardKey.S)&&!Gfx.IsKeyDown(KeyboardKey.W)){TrySave();uiToggled=true;}
+                    if(Gfx.IsKeyPressed(KeyboardKey.O)){TryLoad();uiToggled=true;}
                 }
                 if(!paused&&!multiplayerOpen&&!NetworkConnecting&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&!showcaseSmoke&&!engineSmoke&&!gameplaySmoke&&!terrainSmoke&&!controlsSmoke&&!uiToggled)
                 {
-                    if(startup.AcceptGameplayInput(Raylib.IsMouseButtonDown(MouseButton.Left),Raylib.IsMouseButtonDown(MouseButton.Right),Raylib.IsKeyDown(KeyboardKey.Enter))){CaptureInput();clock.Advance(frameSeconds,SimulationTick);}
+                    if(startup.AcceptGameplayInput(Gfx.IsMouseButtonDown(MouseButton.Left),Gfx.IsMouseButtonDown(MouseButton.Right),Gfx.IsKeyDown(KeyboardKey.Enter))){CaptureInput();clock.Advance(frameSeconds,SimulationTick);}
                     else if(NetworkActive)clock.Advance(frameSeconds,IdleNetworkTick);
                     else ResetSimulation();
                 }
@@ -122,12 +123,12 @@ sealed partial class Game
                 int limit=engineSmoke?EngineSmokeVerifier.FrameCount:gameplaySmoke?90:controlsSmoke?60:30;
                 if(smoke&&frames==limit)
                 {
-                    Raylib.TakeScreenshot(controlsSmoke?"controls-preview.png":terrainSmoke?"terrain-preview.png":gameplaySmoke?"gameplay-preview.png":engineSmoke?"engine-preview.png":paletteSmoke?"palette-preview.png":showcaseSmoke?"blocks-preview.png":"smoke-test.png");break;
+                    Gfx.TakeScreenshot(controlsSmoke?"controls-preview.png":terrainSmoke?"terrain-preview.png":gameplaySmoke?"gameplay-preview.png":engineSmoke?"engine-preview.png":paletteSmoke?"palette-preview.png":showcaseSmoke?"blocks-preview.png":"smoke-test.png");break;
                 }
             }
             if(!smoke&&HasPlayableWorld){LeaveMultiplayer();if(HasPlayableWorld)TrySave();}
         }
-        finally{FinishFrontendJobs();LeaveMultiplayer();StopStreaming(false);DisposeSkins();renderer.Dispose();Raylib.CloseWindow();}
+        finally{FinishFrontendJobs();LeaveMultiplayer();StopStreaming(false);DisposeSkins();renderer.Dispose();Gfx.CloseWindow();}
         verifier?.Complete(renderer);
         if(gameplaySmoke)FinishGameplaySmoke();
         if(controlsSmoke)FinishControlsSmoke();
@@ -175,11 +176,11 @@ sealed partial class Game
     void Render(Vector3 eye)
     {
         if(FrontendVisible){RenderFrontend();return;}
-        int width=Raylib.GetScreenWidth(),height=Raylib.GetScreenHeight();
+        int width=Gfx.GetScreenWidth(),height=Gfx.GetScreenHeight();
         bool drawSettings=settingsOpen,drawMultiplayer=multiplayerOpen;
         var camera=BuildCamera(eye);
         var target=world.Raycast(eye,Forward);
-        Raylib.BeginDrawing();Raylib.ClearBackground(new Color(171,201,214,255));renderer.DrawSky(camera,width,height);Raylib.BeginMode3D(camera);
+        Gfx.BeginDrawing();Gfx.ClearBackground(new Color(171,201,214,255));renderer.DrawSky(camera,width,height);Gfx.BeginMode3D(camera);
         long renderStart=Stopwatch.GetTimestamp();
         renderer.DrawWorld(world,camera,(float)width/height);
         renderer.DrawFallingBlocks(world,clock.Alpha,camera);
@@ -190,13 +191,13 @@ sealed partial class Game
         if(circuitDebug)DrawCircuitLines(eye);
         // Wires and levers are flat models, so a full-cube crack overlay would float around them.
         if(mining is {} broken&&world.Get(broken) is not (Block.Wire or Block.Lever))renderer.DrawCracks(broken,mineTime/MineDuration(world.Get(broken)));
-        if(!hudHidden&&target is {} hit)Raylib.DrawCubeWires(hit.Hit.Center,1.015f,1.015f,1.015f,Color.White);
-        Raylib.EndMode3D();
+        if(!hudHidden&&target is {} hit)Gfx.DrawCubeWires(hit.Hit.Center,1.015f,1.015f,1.015f,Color.White);
+        Gfx.EndMode3D();
         if(world.Get(new((int)MathF.Floor(camera.Position.X),(int)MathF.Floor(camera.Position.Y),(int)MathF.Floor(camera.Position.Z)))==Block.Water)
-            Raylib.DrawRectangle(0,0,Raylib.GetScreenWidth(),Raylib.GetScreenHeight(),new Color(28,70,170,110));
+            Gfx.DrawRectangle(0,0,Gfx.GetScreenWidth(),Gfx.GetScreenHeight(),new Color(28,70,170,110));
         if(!hudHidden&&perspective==0)DrawHand();
         DrawPeerNames(camera);
-        if(hudHidden&&!multiplayerOpen&&!paused&&!inventoryOpen&&!settingsOpen&&!newWorldOpen){Raylib.EndDrawing();return;}
+        if(hudHidden&&!multiplayerOpen&&!paused&&!inventoryOpen&&!settingsOpen&&!newWorldOpen){Gfx.EndDrawing();return;}
         DrawHud(width,height,target);
         if(paused&&!settingsOpen&&!multiplayerOpen&&!newWorldOpen)DrawPauseMenu();
         if(debugOverlay)DrawEngineOverlay();
@@ -205,6 +206,6 @@ sealed partial class Game
         if(drawSettings&&settingsOpen)DrawSettingsPanel();
         if(newWorldOpen)DrawNewWorldPanel();
         if(drawMultiplayer&&multiplayerOpen)DrawMultiplayerPanel();
-        Raylib.EndDrawing();
+        Gfx.EndDrawing();
     }
 }

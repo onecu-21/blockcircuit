@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 namespace BlockCircuit;
 
-/// <summary>Headless engine checks. No window, GL context, or Raylib native calls required.</summary>
+/// <summary>Headless engine checks. No window or graphics device required.</summary>
 static class EngineTests
 {
     public static void Run()

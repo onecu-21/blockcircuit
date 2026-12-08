@@ -1,5 +1,5 @@
 using System.Numerics;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -51,7 +51,7 @@ sealed partial class Game
         if(multiplayerOpen){if(NetworkConnecting)LeaveMultiplayer();CloseMultiplayer();return;}
         if(settingsOpen){CloseSettings();return;}
         startup.Back();newWorldOpen=false;menuTextFocus="";frontendStatus="";
-        Raylib.EnableCursor();
+        Gfx.EnableCursor();
     }
     WorldEntry? SelectedWorld()=>worldEntries.FirstOrDefault(w=>w.Id==selectedWorldId);
     void BeginSelectedWorld()
@@ -85,7 +85,7 @@ sealed partial class Game
     {
         if(worldLaunchTask is not null||pendingWorldLaunch is not null)return;
         startup.BeginLoading();pendingWorldLaunch=launch;loadingDraws=0;
-        newWorldOpen=false;frontendStatus="";ResetSimulation();Raylib.EnableCursor();
+        newWorldOpen=false;frontendStatus="";ResetSimulation();Gfx.EnableCursor();
     }
     void UpdateFrontend()
     {
@@ -115,7 +115,7 @@ sealed partial class Game
                 if(SpawnAreaReady()&&(renderer.CachedChunkCount>0||world.Chunks.Chunks.Count==0)){
                     startup.EnterWorld();preparingWorld=false;preparingLaunch=null;
                     inventoryOpen=settingsOpen=multiplayerOpen=newWorldOpen=paused=false;
-                    ResetSimulation();Raylib.DisableCursor();messageTime=4;message=activeEntry!.Name;
+                    ResetSimulation();Gfx.DisableCursor();messageTime=4;message=activeEntry!.Name;
                 }
             }catch(Exception e){FailWorldLaunch(e);}
         }
@@ -131,7 +131,7 @@ sealed partial class Game
         renderer.ResetWorldCache();world=new World(false,registries:world.Registries);
         startup.FailLoading("Could not open this world: "+error.GetBaseException().Message);
         frontendStatus=startup.Status;newWorldStatus=frontendStatus;
-        newWorldOpen=startup.Screen==StartupScreen.CreateWorld;menuTextFocus="";RefreshWorlds();Raylib.EnableCursor();
+        newWorldOpen=startup.Screen==StartupScreen.CreateWorld;menuTextFocus="";RefreshWorlds();Gfx.EnableCursor();
     }
     bool SaveAndReturnToTitle()
     {
@@ -147,7 +147,7 @@ sealed partial class Game
         startup.ReturnToTitle();activeEntry=null;activeSavePath=null;
         world=new World(false,registries:world.Registries);
         renderer.ResetWorldCache();inventoryOpen=settingsOpen=newWorldOpen=multiplayerOpen=paused=false;
-        ResetSimulation();menuTextFocus="";Raylib.EnableCursor();RefreshWorlds();return true;
+        ResetSimulation();menuTextFocus="";Gfx.EnableCursor();RefreshWorlds();return true;
     }
     void FinishFrontendJobs()
     {

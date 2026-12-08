@@ -1,6 +1,6 @@
 # Phase 04 청크 스트리밍
 
-C# / .NET 10, Raylib-cs / OpenGL을 유지한다. 기존 [저장 형식](storage.md)의 v4 청크 파일을 재사용하고, 월드 전체를 한 번에 메모리에 올리는 경로와 플레이어 주변만 유지하는 경로를 구분한다. 낙하 블록은 [falling-blocks.md](falling-blocks.md)를 따른다.
+C# / .NET 10을 유지한다. 기존 [저장 형식](storage.md)의 v4 청크 파일을 재사용하고, 월드 전체를 한 번에 메모리에 올리는 경로와 플레이어 주변만 유지하는 경로를 구분한다. 낙하 블록은 [falling-blocks.md](falling-blocks.md)를 따른다.
 
 ## 좌표와 생성
 
