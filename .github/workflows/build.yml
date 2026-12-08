@@ -1,7 +1,10 @@
 name: Build and validate
 on:
   push:
+    branches: [main, Developing]
   pull_request:
+    branches: [main, Developing]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -32,6 +35,8 @@ jobs:
         run: |
           xvfb-run -a dotnet bin/Release/net10.0/BlockCircuit.dll --engine-smoke-test
           xvfb-run -a dotnet bin/Release/net10.0/BlockCircuit.dll --gameplay-smoke-test
+          xvfb-run -a dotnet bin/Release/net10.0/BlockCircuit.dll --palette-smoke-test
+          xvfb-run -a dotnet bin/Release/net10.0/BlockCircuit.dll --showcase-smoke-test
           xvfb-run -a dotnet bin/Release/net10.0/BlockCircuit.dll --smoke-test
           xvfb-run -a dotnet bin/Release/net10.0/BlockCircuit.dll --terrain-smoke-test
           xvfb-run -a dotnet bin/Release/net10.0/BlockCircuit.dll --controls-smoke-test
@@ -79,3 +84,52 @@ jobs:
         with:
           name: BlockCircuit-windows-x64
           path: dist/windows/
+      - name: Package release assets
+        shell: pwsh
+        run: ./scripts/package-release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-packages
+          path: dist/release/
+          if-no-files-found: error
+
+  release:
+    name: Publish main release
+    needs: [validate, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-packages
+          path: dist/release
+      - name: Verify release checksums
+        working-directory: dist/release
+        run: sha256sum --check SHA256SUMS.txt
+      - name: Publish release for this push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="build-${GITHUB_RUN_NUMBER}"
+          # A rerun reuses its tag; a published release is left intact.
+          if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [ "$draft" = "false" ]; then
+              echo "Release $tag is already published."
+              exit 0
+            fi
+          else
+            gh release create "$tag" \
+              --target "$GITHUB_SHA" \
+              --title "BlockCircuit $tag" \
+              --generate-notes --draft
+          fi
+          gh release upload "$tag" \
+            dist/release/BlockCircuit-windows-x64.zip \
+            dist/release/BlockCircuit-source.zip \
+            dist/release/SHA256SUMS.txt --clobber
+          gh release edit "$tag" --draft=false --latest
