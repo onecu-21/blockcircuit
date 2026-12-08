@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using BlockCircuit.Api;
 
 namespace BlockCircuit;
 
@@ -25,7 +26,12 @@ public sealed partial class World
     public GameRegistries Registries { get; }
     public EventHub Events { get; } = new();
     public long TickCount { get; private set; }
-    public void Tick() { TickCount++; Events.Publish(new GameTickEvent(this, TickCount)); FallingBlocks.Tick(); }
+    public void Tick()
+    {
+        ServerTickEvents.Invoke(ServerTickEvents.START_SERVER_TICK, this);
+        TickCount++; Events.Publish(new GameTickEvent(this, TickCount)); FallingBlocks.Tick();
+        ServerTickEvents.Invoke(ServerTickEvents.END_SERVER_TICK, this);
+    }
     // Legacy flattened format is materialized only for saves and compatibility checks.
     // Mutating this snapshot never mutates the live world or bypasses mesh invalidation.
     public byte[] Blocks
@@ -212,7 +218,11 @@ public sealed partial class World
 
     public bool Toggle(Cell p)
     {
-        if (Get(p) != Block.Lever) return false;
+        var target = Get(p);
+        if (target != Block.Lever && !Registries.Blocks.GetInfo(target).Interactable) return false;
+        var used = UseBlockCallback.Invoke(this, p, Registries.Blocks.GetId(target));
+        if (used != ActionResult.PASS) return used == ActionResult.SUCCESS;
+        if (target != Block.Lever) return false;
         return PerformEdit(() =>
         {
             var before = new EditCellState(Block.Lever, Switches.Contains(p), blockPayloads.GetValueOrDefault(p));
@@ -223,7 +233,23 @@ public sealed partial class World
         });
     }
 
-    public bool Mine(Cell p) => CanModifyBlocks && Break(p);
+    public bool Mine(Cell p)
+    {
+        if (!CanModifyBlocks) return false;
+        var state = Registries.Blocks.GetId(Get(p));
+        if (Get(p) == Block.Air || !PlayerBlockBreakEvents.Allows(this, p, state) || !Break(p)) return false;
+        PlayerBlockBreakEvents.Broke(this, p, state);
+        return true;
+    }
+
+    /// <summary>Changes a block without using anyone's inventory, for mods. False if the chunk is not loaded.</summary>
+    public bool SetBlockState(Cell p, ContentId id)
+    {
+        if (IsNetworkReplica || !(IsStreaming ? IsCellAvailable(p) && p.Y is >= 0 and <= 255 : Inside(p))) return false;
+        var block = id.ToString() == "blockcircuit:air" ? Block.Air : Registries.Blocks.GetBlock(id);
+        Set(p, block);
+        return true;
+    }
 
     // The world itself may break supported wiring in any mode, for example under a falling block.
     internal bool Break(Cell p)

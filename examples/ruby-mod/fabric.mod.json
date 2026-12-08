@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "ruby",
+  "version": "1.0.0",
+  "name": "Ruby",
+  "environment": "*",
+  "entrypoints": { "main": ["RubyMod.Ruby"] },
+  "depends": { "blockcircuit": ">=0.6.0" }
+}

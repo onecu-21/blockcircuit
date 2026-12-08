@@ -1,5 +1,6 @@
 using BlockCircuit;
 
+if(args.Contains("--mod-tests")){ModTests.Run(args.SkipWhile(a=>a!="--mod-tests").Skip(1).FirstOrDefault());return;}
 if(args.Contains("--startup-smoke-test")){Game.RunStartupSmoke();return;}
 if(args.Contains("--startup-tests")){WorldLibraryTests.Run();StartupFlowTests.Run();return;}
 if(args.Contains("--multiplayer-smoke-test")){new Game(smoke:true).RunMultiplayerSmoke();return;}
@@ -28,6 +29,9 @@ if(args.Contains("--benchmark")){EngineBenchmark.Run();return;}
 if(args.Contains("--circuit-benchmark")){CircuitBenchmark.Run();return;}
 bool smoke=args.Any(a=>a.EndsWith("smoke-test"));
 bool terrainPreview=args.Contains("--terrain-smoke-test");
-var game=new Game(smoke,terrainPreview);
+// Mods load for real play only, so smoke tests stay reproducible.
+var mods=smoke?null:BlockCircuit.Modding.ModLoader.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BlockCircuit","mods"));
+var game=new Game(smoke,terrainPreview,mods?.Registries);
+if(mods is not null)game.ReportMods(mods);
 game.Run(smoke,args.Contains("--palette-smoke-test"),args.Contains("--showcase-smoke-test"),
     args.Contains("--engine-smoke-test"),args.Contains("--gameplay-smoke-test"),terrainPreview,args.Contains("--controls-smoke-test"));

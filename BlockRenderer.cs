@@ -133,7 +133,7 @@ public sealed class BlockRenderer : IDisposable
         }
         """;
 
-    public unsafe BlockRenderer()
+    public unsafe BlockRenderer(BlockRegistry? blocks = null)
     {
         var image = Raylib.GenImageColor(AtlasSize, AtlasSize, Color.Blank);
         try
@@ -154,6 +154,7 @@ public sealed class BlockRenderer : IDisposable
                         pixels[(top + y) * AtlasSize + left + x] = Pixel(info, name, variant, x, y);
                 }
             }
+            if (blocks is not null) PaintModTextures(blocks, pixels);
             atlas = Raylib.LoadTextureFromImage(image);
             Raylib.SetTextureFilter(atlas, TextureFilter.Point);
             Raylib.SetTextureWrap(atlas, TextureWrap.Clamp);
@@ -514,6 +515,26 @@ public sealed class BlockRenderer : IDisposable
             Raylib.DrawRectangle(x,y,size,size,new Color(80,107,121,255));
         Raylib.DrawTexturePro(atlas,source,new Rectangle(x,y,size,size),Vector2.Zero,0,Color.White);
         Raylib.DrawRectangleLines(x,y,size,size,new Color(255,255,255,38));
+    }
+
+    static unsafe void PaintModTextures(BlockRegistry blocks, Color* pixels)
+    {
+        for (int id = BlockCatalog.Count; id < Math.Min(blocks.Count, 256); id++)
+        {
+            if (blocks.GetInfo((Block)id).Texture is not { } png) continue;
+            var source = Raylib.LoadImageFromMemory(".png", png);
+            bool usable = source.Width == Tile && source.Height == Tile;
+            for (int variant = 0; variant < 4; variant++)
+            {
+                int tile = id * 4 + variant, left = tile % Columns * Tile, top = tile / Columns * Tile;
+                for (int y = 0; y < Tile; y++)
+                for (int x = 0; x < Tile; x++)
+                    // A wrong-sized or broken image shows as a magenta checker.
+                    pixels[(top + y) * AtlasSize + left + x] = usable ? Raylib.GetImageColor(source, x, y)
+                        : ((x / 8 + y / 8) & 1) == 0 ? Color.Magenta : Color.Black;
+            }
+            Raylib.UnloadImage(source);
+        }
     }
 
     static Color Rgb(uint color) => new((byte)(color>>16),(byte)(color>>8),(byte)color,(byte)255);

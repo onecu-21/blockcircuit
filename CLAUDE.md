@@ -19,7 +19,7 @@ dotnet run -c Release -- --engine-tests        # one headless suite
 
 Tests are command-line modes of the game executable, dispatched in `Program.cs`. Each class in `Tests/` (and `SelfTests.cs`) has a static `Run()` with a local `Check(bool, name)` that throws on the first failure.
 
-- Headless suites: `--self-test`, `--engine-tests`, `--gameplay-tests`, `--terrain-tests`, `--controls-tests`, `--streaming-tests`, `--inventory-tests`, `--multiplayer-tests`, `--startup-tests`.
+- Headless suites: `--self-test`, `--engine-tests`, `--gameplay-tests`, `--terrain-tests`, `--controls-tests`, `--streaming-tests`, `--inventory-tests`, `--multiplayer-tests`, `--startup-tests`, `--mod-tests <dir with the example mod DLL>`.
 - Narrower subsets: `--chunk-tests`, `--registry-tests`, `--falling-tests`.
 - There is no per-test filter. To run a single test class, use a flag that maps to it or temporarily add one in `Program.cs`.
 - `--*-smoke-test` modes need a display and GL context (CI uses Xvfb). They do not load or overwrite user saves.
@@ -61,9 +61,13 @@ Tests are command-line modes of the game executable, dispatched in `Program.cs`.
 
 The host owns simulation and saves; clients hold a replica. Clients send intents (place, mine, slot operations), not state, and the host validates them. Undo/redo is single-player only. A client replica is never written to a personal save.
 
+### Mods
+
+`Modding/Api.cs` is the public, Fabric-named mod API (see `docs/modding.md`); `examples/ruby-mod` is a separate project excluded from the game build and compiled by `validate.ps1` and CI. Mods are loaded only for real play, not for tests or smoke runs.
+
 ## Documentation
 
-Current contracts are in `docs/{physics,registries,storage,streaming,falling-blocks,inventory,multiplayer,startup-ux}.md`. `docs/architecture.md` (apart from its opening section), `ENGINE-NOTES.md`, `docs/baseline/` and `docs/validation/` include historical records (for example 60 TPS or a finite world), so check them against the code before relying on them.
+Current contracts are in `docs/{physics,registries,storage,streaming,falling-blocks,inventory,multiplayer,startup-ux,modding}.md`. `docs/architecture.md` (apart from its opening section), `ENGINE-NOTES.md`, `docs/baseline/` and `docs/validation/` include historical records (for example 60 TPS or a finite world), so check them against the code before relying on them.
 
 ## Workflow
 

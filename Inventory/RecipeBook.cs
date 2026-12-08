@@ -9,7 +9,13 @@ public sealed class RecipeBook
     readonly List<Recipe> recipes=[];
     public int Count=>recipes.Count;
     RecipeBook(ItemRegistry items){this.items=items;}
-    public static RecipeBook LoadDefault(ItemRegistry items)=>LoadJson(items,File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Assets","recipes.json")));
+    public static RecipeBook LoadDefault(ItemRegistry items)=>LoadJson(items,DefaultJson(items));
+    internal static string DefaultJson(ItemRegistry items)
+    {
+        string json=File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Assets","recipes.json"));
+        if(items.ModRecipes.Count==0)return json;
+        return json.TrimEnd()[..^1]+","+string.Join(",",items.ModRecipes)+"]";
+    }
     public static RecipeBook LoadJson(ItemRegistry items,string json)
     {
         if(json.Length>1024*1024)throw new InvalidDataException("Recipe file exceeds 1 MiB.");

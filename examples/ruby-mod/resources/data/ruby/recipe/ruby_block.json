@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["##", "##"],
+  "key": { "#": "ruby:ruby" },
+  "result": { "id": "ruby:ruby_block", "count": 1 }
+}

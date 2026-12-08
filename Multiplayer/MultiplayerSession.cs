@@ -16,12 +16,12 @@ public static class MultiplayerContent
         var parts=new List<string>{"blockcircuit-net-"+NetworkProtocol.Version,"terrain-"+StreamingTerrainGenerator.Version};
         for(int i=0;i<registries.Blocks.Count;i++){
             var b=(Block)i;var info=registries.Blocks.GetInfo(b);
-            parts.Add("B|"+registries.Blocks.GetId(b)+"|"+info.Pattern+"|"+info.Hardness.ToString("R",CultureInfo.InvariantCulture)+"|"+info.Transparent+"|"+info.AffectedByGravity+"|"+info.Tint+"|"+registries.Blocks.GetId(info.TextureBlock));
+            parts.Add("B|"+registries.Blocks.GetId(b)+"|"+info.Pattern+"|"+info.Hardness.ToString("R",CultureInfo.InvariantCulture)+"|"+info.Transparent+"|"+info.AffectedByGravity+(info.Interactable?"|use":"")+"|"+info.Tint+"|"+registries.Blocks.GetId(info.TextureBlock));
         }
         for(int i=0;i<registries.Items.Count;i++)parts.Add("I|"+registries.Items.GetId(i)+"|"+registries.Items.Get(i).MaxStack);
         for(int i=0;i<registries.EntityTypes.Count;i++)parts.Add("E|"+registries.EntityTypes.GetId(i));
         parts.Sort(StringComparer.Ordinal);
-        using var recipes=JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Assets","recipes.json")));
+        using var recipes=JsonDocument.Parse(RecipeBook.DefaultJson(registries.Items));
         parts.Add(JsonSerializer.Serialize(recipes.RootElement));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n",parts))));
     }

@@ -191,7 +191,13 @@ public enum BlockCategory { Natural, Wood, Stone, Ores, Glass, Wool, Concrete, T
 public enum BlockPattern { Plain, Grass, Soil, Stone, Ore, Log, Planks, Leaves, Bricks, Tiles, Glass, Wool, Concrete, Terracotta, Metal, Lamp, Wire, Lever, Water }
 
 public sealed record BlockInfo(Block Id, string Name, BlockCategory Category, uint Tint,
-    BlockPattern Pattern, float Hardness = .4f, bool Transparent = false, Block TextureBlock = Block.Stone, bool AffectedByGravity = false);
+    BlockPattern Pattern, float Hardness = .4f, bool Transparent = false, Block TextureBlock = Block.Stone, bool AffectedByGravity = false)
+{
+    /// <summary>Right click uses the block (a mod hook) instead of placing against it.</summary>
+    public bool Interactable { get; init; }
+    /// <summary>A mod's own 16x16 PNG, if it ships one.</summary>
+    public byte[]? Texture { get; init; }
+}
 
 public static class BlockCatalog
 {

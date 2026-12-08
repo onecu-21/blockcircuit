@@ -56,6 +56,7 @@ sealed partial class Game
     {
         int w=Raylib.GetScreenWidth(),h=Raylib.GetScreenHeight(),cx=w/2,top=Math.Max(220,h/2-40);
         string title="BLOCK CIRCUIT";int size=Math.Min(64,(w-160)/10);
+        DrawTextFit(frontendStatus,24,h-32,14,w-48,muted);
         int titleX=(w-Ui.Measure(title,size))/2;
         Ui.Text(title,titleX+4,94,size,new Color(22,29,31,255));
         Ui.Text(title,titleX,88,size,new Color(225,229,221,255));

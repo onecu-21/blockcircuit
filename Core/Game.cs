@@ -35,6 +35,15 @@ sealed partial class Game
         inventoryGesture.Performed=SendInventoryGesture;
         if(!smoke&&settings.LoadWarning is {} warning){Notice(warning);GameLog.Write(logPath,"settings",warning);}
     }
+    /// <summary>Shows the outcome of mod loading on the title screen and in the log.</summary>
+    public void ReportMods(BlockCircuit.Modding.ModLoadResult mods)
+    {
+        BlockCircuit.Modding.ModLoader.Report=text=>GameLog.Write(logPath,"mod",text);
+        foreach(var mod in mods.Loaded)GameLog.Write(logPath,"mod",$"Loaded {mod.Id} {mod.Version}");
+        foreach(var problem in mods.Problems)GameLog.Write(logPath,"mod",problem);
+        if(mods.Loaded.Count+mods.Problems.Count==0)return;
+        frontendStatus=$"Mods loaded: {mods.Loaded.Count}"+(mods.Problems.Count==0?"":$"  |  Problems: {mods.Problems.Count} (see game.log)");
+    }
     Vector3 Forward=>Vector3.Normalize(new(MathF.Sin(yaw)*MathF.Cos(pitch),MathF.Sin(pitch),MathF.Cos(yaw)*MathF.Cos(pitch)));
     void Notice(string text){message=text;messageTime=5;}
     public void Run(bool smoke,bool paletteSmoke=false,bool showcaseSmoke=false,bool engineSmoke=false,bool gameplaySmoke=false,bool terrainSmoke=false,bool controlsSmoke=false)
@@ -42,7 +51,7 @@ sealed partial class Game
         Raylib.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
         Raylib.InitWindow(1280,800,"Block Circuit | build, mine, connect");
         Raylib.SetWindowMinSize(960,640);Raylib.SetTargetFPS(smoke?60:settings.TargetFps);Raylib.SetExitKey(KeyboardKey.Null);if(FrontendVisible)Raylib.EnableCursor();else Raylib.DisableCursor();
-        renderer=new BlockRenderer{DrawDistance=settings.DrawDistance};
+        renderer=new BlockRenderer(world.Registries.Blocks){DrawDistance=settings.DrawDistance};
         if(paletteSmoke)ToggleInventory();
         if(showcaseSmoke)SetupShowcase();
         if(terrainSmoke){feet=new(34,24,36);previousFeet=feet;yaw=-2.42f;pitch=-.46f;hudHidden=true;}

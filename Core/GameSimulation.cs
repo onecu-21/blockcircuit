@@ -56,7 +56,7 @@ sealed partial class Game
             {
                 // Holding the button repeats placement only; tables and levers need a fresh click.
                 bool table=world.Items is not null&&world.Get(hit.Hit)==Block.CraftingTable&&!sneakHeld;
-                bool lever=PlayerControls.ShouldUseLever(world.Get(hit.Hit),sneakHeld);
+                bool lever=PlayerControls.ShouldUseLever(world.Get(hit.Hit),sneakHeld)||!sneakHeld&&world.Registries.Blocks.GetInfo(world.Get(hit.Hit)).Interactable;
                 if(table){if(usePressed){OpenCrafting(hit.Hit);return;}}
                 else if(lever){if(usePressed){actions.Enqueue(new(ActionKind.Toggle,hit.Hit));view.Swing();}}
                 else {actions.Enqueue(new(ActionKind.Place,hit.Previous,palette.Selected,palette.SelectedSlot));view.Swing();}

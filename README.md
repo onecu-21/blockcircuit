@@ -103,6 +103,10 @@ Registry 등록·이벤트·모드 ID 보존은 [Registry API](docs/registries.m
 
 마인크래프트 Java판과 같은 64×64 PNG(예전 64×32 형식 포함, 48KB 이하)를 게임 창에 끌어다 놓으면 적용됩니다. 바깥 레이어와 3픽셀 팔(slim) 스킨도 지원합니다. slim 여부는 오른팔의 네 번째 열이 투명한지로 판별합니다. 파일은 `%LOCALAPPDATA%BlockCircuitskin.png`에 복사되며 설정 화면의 **REMOVE SKIN**으로 지웁니다. 3인칭(F5), 1인칭 팔, 멀티플레이 상대에게 보입니다. 접속 중에 바꾼 스킨은 다시 접속해야 상대에게 반영됩니다.
 
+## 모드
+
+Fabric과 같은 구조의 C# 모드 API가 있습니다(Java Fabric 모드는 실행할 수 없습니다). DLL을 `%LOCALAPPDATA%BlockCircuitmods`에 넣습니다. 자세한 내용은 [docs/modding.md](docs/modding.md)를 보세요.
+
 ## 블록 라이브러리
 
 공기와 설치할 수 없는 기반암을 제외한 **179종**이 준비되어 있습니다.

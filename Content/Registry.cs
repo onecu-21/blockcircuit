@@ -30,6 +30,8 @@ public sealed record ItemDefinition(string Name, int MaxStack = 64);
 public sealed record EntityTypeDefinition(string Name);
 public sealed class ItemRegistry : Registry<ItemDefinition>
 {
+    /// <summary>Recipe entries contributed by mods, added to the built-in recipe file.</summary>
+    internal List<string> ModRecipes { get; } = [];
     public override int Register(ContentId id, ItemDefinition value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -49,7 +51,8 @@ public sealed class BlockRegistry
         ArgumentNullException.ThrowIfNull(info);
         if ((uint)info.TextureBlock >= BlockCatalog.Count) throw new ArgumentException("Texture fallback must be a built-in block.", nameof(info));
         Block block = (Block)registry.Count;
-        registry.Register(id, info with { Id = block });
+        // The atlas has room for 256 blocks; later textured blocks keep their built-in fallback.
+        registry.Register(id, info with { Id = block, TextureBlock = info.Texture is not null && (int)block < 256 ? block : info.TextureBlock });
         return block;
     }
     public bool IsValid(Block block) => (uint)block < Count;
