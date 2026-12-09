@@ -18,7 +18,7 @@ public static class Updater
     static int latestBuild;
     static string? msiUrl, shaUrl;
 
-    /// <summary>The CI run number baked into the assembly version (1.0.N); 0 for local builds, which never self-update.</summary>
+    /// <summary>The CI run number baked into the assembly version (0.1.N; the older 1.0.N is still recognized); 0 for local builds, which never self-update.</summary>
     public static int CurrentBuild { get; } = ParseBuild(Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
     public static bool Supported => OperatingSystem.IsWindows() && CurrentBuild > 0;
     public static Phase State { get { lock (Gate) return phase; } }
@@ -36,7 +36,7 @@ public static class Updater
     internal static int ParseBuild(string? version)
     {
         if (version is null) return 0;
-        var m = Regex.Match(version, @"^1\.0\.(\d+)");
+        var m = Regex.Match(version, @"^(?:0\.1|1\.0)\.(\d+)");
         return m.Success && int.TryParse(m.Groups[1].Value, out int n) ? n : 0;
     }
 
@@ -70,7 +70,7 @@ public static class Updater
                 var release = ParseRelease(await Http.GetStringAsync($"https://api.github.com/repos/{Repository}/releases/latest"));
                 if (release is null || release.Value.Build <= CurrentBuild) { Set(Phase.UpToDate, "Up to date."); return; }
                 lock (Gate) { latestBuild = release.Value.Build; msiUrl = release.Value.Msi; shaUrl = release.Value.Sha; }
-                Set(Phase.Available, $"Update available: build {release.Value.Build} (current {CurrentBuild}).");
+                Set(Phase.Available, $"Update available: v0.1.{release.Value.Build} (current v0.1.{CurrentBuild}).");
             }
             catch (Exception e) { Set(Phase.Failed, "Update check failed: " + e.Message); }
         });

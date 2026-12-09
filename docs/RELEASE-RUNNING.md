@@ -4,7 +4,7 @@
 
 ## Windows client
 
-Run `BlockCircuit-client-win-x64.msi`. It installs the game with GLFW, shaderc and the VC++ runtime into `Program Files\BlockCircuit` and adds a Start menu shortcut. An installed game checks the latest release on start. If a newer build exists, the title screen shows **Update to build N**; it downloads the MSI, verifies the SHA-256 and runs the installer. Local builds never update themselves. A Vulkan 1.1 capable GPU or driver is required.
+Run `BlockCircuit-client-win-x64.msi`. It installs the game with GLFW, shaderc and the VC++ runtime into `Program Files\BlockCircuit` and adds a Start menu shortcut. An installed game checks the latest release on start. If a newer build exists, the title screen shows **Update to v0.1.N**; it downloads the MSI, verifies the SHA-256 and runs the installer. Local builds never update themselves. A Vulkan 1.1 capable GPU or driver is required.
 
 ## Linux client
 

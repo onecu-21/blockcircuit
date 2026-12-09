@@ -6,7 +6,7 @@ public static class UpdaterTests
     {
         int checks=0;
         void Check(bool value,string message){if(!value)throw new InvalidOperationException(message);Console.WriteLine("PASS: "+message);checks++;}
-        Check(Updater.ParseBuild("1.0.29+abcdef")==29,"build number is read from the CI assembly version");
+        Check(Updater.ParseBuild("0.1.33+abcdef")==33&&Updater.ParseBuild("1.0.29")==29,"build number is read from the CI assembly version (0.1.N and the older 1.0.N)");
         Check(Updater.ParseBuild("1.0.0")==0&&Updater.ParseBuild(null)==0&&Updater.ParseBuild("2.0.5")==0,"local and unknown versions never self-update");
         string json="""{"tag_name":"main-31-1","assets":[{"name":"BlockCircuit-client-win-x64.msi.sha256","browser_download_url":"https://x/s"},{"name":"BlockCircuit-client-win-x64.msi","browser_download_url":"https://x/m"},{"name":"other","browser_download_url":"https://x/o"}]}""";
         var r=Updater.ParseRelease(json);

@@ -23,7 +23,7 @@ Every push to `main` that passes the Linux and Windows checks publishes a GitHub
 
 No separate .NET install is needed. The client needs Windows or Linux x64 and a Vulkan 1.1 capable GPU or driver. Details are in [docs/RELEASE-RUNNING.md](docs/RELEASE-RUNNING.md).
 
-**Updates.** An installed Windows build checks the latest release when it starts. If there is a newer build, the title screen shows **Update to build N**; clicking it downloads the MSI, verifies its SHA-256 and starts the installer. Local builds never update themselves.
+**Updates.** An installed Windows build checks the latest release when it starts. If there is a newer build, the title screen shows **Update to v0.1.N**; clicking it downloads the MSI, verifies its SHA-256 and starts the installer. Local builds never update themselves.
 
 Source: use **Code → Download ZIP** or clone the repository. `bin/`, `obj/` and `dist/` are created by builds. Development happens on `Developing`; a push to `main` releases. See [docs/releases.md](docs/releases.md).
 
@@ -247,7 +247,7 @@ dotnet run -c Release -- --multiplayer-smoke-test
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -o dist/publish
 ```
 
-The Windows installer is built from `Installer/BlockCircuit.wxs` with WiX (`wix build Installer/BlockCircuit.wxs -d Version=1.0.N -d SourceDir=dist/publish -arch x64 -o BlockCircuit-client-win-x64.msi`). CI does all of this on every push to `main`: publish, test the published executable without an `Assets` folder, build the MSI, and attach everything to the release. `package.py` and `scripts/package-release.ps1` are older local packaging helpers that make source and Windows ZIPs.
+The Windows installer is built from `Installer/BlockCircuit.wxs` with WiX (`wix build Installer/BlockCircuit.wxs -d Version=0.1.N -d SourceDir=dist/publish -arch x64 -o BlockCircuit-client-win-x64.msi`). CI does all of this on every push to `main`: publish, test the published executable without an `Assets` folder, build the MSI, and attach everything to the release. `package.py` and `scripts/package-release.ps1` are older local packaging helpers that make source and Windows ZIPs.
 
 ## Licenses
 

@@ -83,7 +83,7 @@ jobs:
           $rid = if ($IsWindows) { 'win-x64' } else { 'linux-x64' }
           $project = if ($env:APP -eq 'server') { 'Server/BlockCircuit.Server.csproj' } else { 'BlockCircuit.csproj' }
           $stem = if ($env:APP -eq 'server') { 'BlockCircuit.Server' } else { 'BlockCircuit' }
-          dotnet publish $project -c Release -r $rid --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:Version=1.0.$($env:GITHUB_RUN_NUMBER) -p:DebugType=None -o dist/publish
+          dotnet publish $project -c Release -r $rid --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:Version=0.1.$($env:GITHUB_RUN_NUMBER) -p:DebugType=None -o dist/publish
           if ($LASTEXITCODE) { throw 'Publish failed' }
           $exe = Join-Path $PWD "dist/publish/$stem$(if ($IsWindows) { '.exe' })"
           # No Assets directory: prove the embedded recipes work in the delivered file.
@@ -122,7 +122,7 @@ jobs:
               $env:PATH += [IO.Path]::PathSeparator + (Join-Path $HOME '.dotnet/tools')
               $msi = 'BlockCircuit-client-win-x64.msi'
               Copy-Item "$env:WINDIR/System32/vcruntime140.dll" dist/publish/ -Force
-              wix build Installer/BlockCircuit.wxs -d Version=1.0.$($env:GITHUB_RUN_NUMBER) -d SourceDir=dist/publish -arch x64 -o "dist/$msi"
+              wix build Installer/BlockCircuit.wxs -d Version=0.1.$($env:GITHUB_RUN_NUMBER) -d SourceDir=dist/publish -arch x64 -o "dist/$msi"
               if ($LASTEXITCODE) { throw 'MSI build failed' }
               Remove-Item dist/release/* -Force
               Move-Item "dist/$msi" dist/release/

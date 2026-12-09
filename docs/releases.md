@@ -25,7 +25,7 @@ git switch Developing
 
 ## Release assets
 
-The tag and title come from the workflow run number: for example tag `main-32-1` and title `BlockCircuit main build 32` (run number 32, attempt 1). It is an automatic build number, separate from any semantic version. The assembly version of CI builds is `1.0.<run number>`, which is also the version of the MSI and what the in-game updater compares.
+The tag and title come from the workflow run number: for example tag `main-32-1` and title `BlockCircuit main build 32` (run number 32, attempt 1). It is an automatic build number, separate from any semantic version. The assembly version of CI builds is `0.1.<run number>` (shown as `v0.1.<run number>`), which is also the version of the MSI and what the in-game updater compares.
 
 - `BlockCircuit-client-win-x64.msi` (+ `.sha256`): Windows installer with the single-file client, GLFW, shaderc and the VC++ runtime.
 - `BlockCircuit-client-linux-x64-jit.zip` and the loose files it contains (+ `.sha256`).
@@ -42,6 +42,6 @@ Do the same publish locally:
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=None -o dist/publish
 ```
 
-To build the installer, install WiX (`dotnet tool install --global wix --version 5.0.2`) and run `wix build Installer/BlockCircuit.wxs -d Version=1.0.1 -d SourceDir=dist/publish -arch x64 -o BlockCircuit-client-win-x64.msi` after copying `vcruntime140.dll` into `dist/publish`.
+To build the installer, install WiX (`dotnet tool install --global wix --version 5.0.2`) and run `wix build Installer/BlockCircuit.wxs -d Version=0.1.1 -d SourceDir=dist/publish -arch x64 -o BlockCircuit-client-win-x64.msi` after copying `vcruntime140.dll` into `dist/publish`.
 
 `package.py` and `scripts/package-release.ps1` are older local helpers that make a source ZIP and a Windows ZIP from the committed `HEAD`; the CI release no longer uses them.

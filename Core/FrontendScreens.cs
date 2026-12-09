@@ -69,7 +69,7 @@ sealed partial class Game
         if(MenuButton(new(cx-210,top+126,202,42),"Options...",keyboard:titleChoice==2))OpenSettings();
         if(MenuButton(new(cx+8,top+126,202,42),"Quit Game",keyboard:titleChoice==3))exitRequested=true;
         DrawUpdateEntry(cx,top+180);
-        Ui.Text(Updater.CurrentBuild>0?$"Block Circuit | Sandbox | build {Updater.CurrentBuild}":"Block Circuit | Sandbox",18,h-30,14,new Color(220,224,222,255));
+        Ui.Text(Updater.CurrentBuild>0?$"Block Circuit | Sandbox | v0.1.{Updater.CurrentBuild}":"Block Circuit | Sandbox",18,h-30,14,new Color(220,224,222,255));
         string note="Your worlds. Your way.";Ui.Text(note,w-Ui.Measure(note,14)-18,h-30,14,new Color(220,224,222,255));
     }
     WorldEntry[] FilteredWorlds()=>worldEntries.Where(e=>e.Name.Contains(worldSearch.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -199,7 +199,7 @@ sealed partial class Game
         if(!Updater.Supported)return;
         var state=Updater.State;
         if(state==Updater.Phase.Available){
-            if(MenuButton(new(cx-210,y,420,40),$"Update to build {Updater.LatestBuild}"))Updater.InstallInBackground(()=>exitRequested=true);
+            if(MenuButton(new(cx-210,y,420,40),$"Update to v0.1.{Updater.LatestBuild}"))Updater.InstallInBackground(()=>exitRequested=true);
             return;
         }
         if(state is Updater.Phase.Downloading or Updater.Phase.Launching or Updater.Phase.Failed)

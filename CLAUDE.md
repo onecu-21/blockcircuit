@@ -26,7 +26,7 @@ Tests are command-line modes of the game executable, dispatched in `Program.cs`.
 - A misspelled flag is not rejected: it launches the normal game (or smoke mode if it ends in `smoke-test`).
 - Benchmarks and smoke tests write JSON/PNG into the current directory, and some of those files are tracked at the repo root. `validate.ps1` runs them from `artifacts/validation/` to avoid overwriting them.
 - A new suite must be added to `Program.cs`, `scripts/validate.ps1`, and both jobs (Linux and Windows) in `.github/workflows/build.yml`.
-- The Windows client ships as an MSI built from `Installer/BlockCircuit.wxs`; installed CI builds (assembly version `1.0.<run number>`) check GitHub Releases for a newer MSI through `Core/Updater.cs`.
+- The Windows client ships as an MSI built from `Installer/BlockCircuit.wxs`; installed CI builds (assembly version `0.1.<run number>` (shown as `v0.1.<run number>`)) check GitHub Releases for a newer MSI through `Core/Updater.cs`.
 
 ## Architecture
 
