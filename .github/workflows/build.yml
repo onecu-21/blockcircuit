@@ -83,7 +83,7 @@ jobs:
           $rid = if ($IsWindows) { 'win-x64' } else { 'linux-x64' }
           $project = if ($env:APP -eq 'server') { 'Server/BlockCircuit.Server.csproj' } else { 'BlockCircuit.csproj' }
           $stem = if ($env:APP -eq 'server') { 'BlockCircuit.Server' } else { 'BlockCircuit' }
-          dotnet publish $project -c Release -r $rid --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o dist/publish
+          dotnet publish $project -c Release -r $rid --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=$($IsWindows.ToString().ToLower()) -p:DebugType=None -o dist/publish
           if ($LASTEXITCODE) { throw 'Publish failed' }
           $exe = Join-Path $PWD "dist/publish/$stem$(if ($IsWindows) { '.exe' })"
           # No Assets directory: prove the embedded recipes work in the delivered file.
