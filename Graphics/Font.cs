@@ -12,7 +12,15 @@ public sealed class Font
 
     public static unsafe Font Load(string path, int pixels, IReadOnlyList<int> codepoints)
     {
-        var data = File.ReadAllBytes(path);
+        byte[] data;
+        if (File.Exists(path)) data = File.ReadAllBytes(path);
+        else
+        {
+            // Single-file releases ship without an Assets folder.
+            using var stream = typeof(Font).Assembly.GetManifestResourceStream("BlockCircuit.font." + Path.GetFileName(path))
+                ?? throw new FileNotFoundException("Font is missing.", path);
+            using var copy = new MemoryStream(); stream.CopyTo(copy); data = copy.ToArray();
+        }
         var font = new Font();
         int size = 256;
         while (size * size < codepoints.Count * pixels * pixels) size *= 2;

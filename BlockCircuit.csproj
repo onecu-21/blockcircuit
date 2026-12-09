@@ -18,6 +18,8 @@
     <Content Include="Assets/recipes.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets/fonts/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets/recipes.json" LogicalName="BlockCircuit.recipes.json" />
+    <EmbeddedResource Include="Assets/fonts/IBMPlexSans-Medium.ttf" LogicalName="BlockCircuit.font.IBMPlexSans-Medium.ttf" />
+    <EmbeddedResource Include="Assets/fonts/IBMPlexSans-SemiBold.ttf" LogicalName="BlockCircuit.font.IBMPlexSans-SemiBold.ttf" />
   </ItemGroup>
   <!-- Silk.NET does not find runtimes/linux-x64/native by itself, so those libraries also go beside the game. -->
   <Target Name="CopyLinuxNatives" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(RuntimeIdentifier)' == ''">

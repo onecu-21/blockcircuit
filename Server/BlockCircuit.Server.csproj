@@ -17,5 +17,7 @@
     <Compile Include="../**/*.cs" Exclude="../**/obj/**;../**/bin/**;../dist/**;../artifacts/**;../examples/**;../Program.cs;../Server/**" />
     <Compile Include="Program.cs" />
     <EmbeddedResource Include="../Assets/recipes.json" LogicalName="BlockCircuit.recipes.json" />
+    <EmbeddedResource Include="../Assets/fonts/IBMPlexSans-Medium.ttf" LogicalName="BlockCircuit.font.IBMPlexSans-Medium.ttf" />
+    <EmbeddedResource Include="../Assets/fonts/IBMPlexSans-SemiBold.ttf" LogicalName="BlockCircuit.font.IBMPlexSans-SemiBold.ttf" />
   </ItemGroup>
 </Project>
