@@ -24,7 +24,7 @@ public sealed record NetMessage(string Type, long Sequence, JsonElement Data)
 /// <summary>UTF-8 JSON framed by a four-byte unsigned big-endian body length.</summary>
 public static class NetworkProtocol
 {
-    public const int Version = 1;
+    public const int Version = 2;
     public const int MaximumFrameBytes = 8 * 1024 * 1024;
     public const int MaximumQueuedMessages = 128;
     public const int MaximumQueuedBytes = 16 * 1024 * 1024;

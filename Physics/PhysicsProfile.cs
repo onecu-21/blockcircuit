@@ -17,4 +17,15 @@ public static class PhysicsProfile
     public const float SneakSpeed = WalkSpeed * .3f;
     public const float AirAcceleration = .02f * TickRate;
     public const float JumpRepeatSeconds = .5f;
+    // Sprint jumping adds 0.2 block/tick along the movement direction.
+    public const float SprintJumpBoost = .2f * TickRate;
+    // Creative-style flight: about 10.9 block/s level, 21.8 sprinting, 7.5 vertical.
+    public const float FlightAcceleration = .049f * TickRate;
+    public const float FlightSprintMultiplier = 2f;
+    public const float FlightVerticalAcceleration = .15f * TickRate;
+    public const float FlightVerticalDrag = .6f;
+    public const float WaterDrag = .8f;
+    public const float WaterSpeedFactor = .5f;
+    public const float SwimAcceleration = .04f * TickRate;
+    public const float SinkAcceleration = .02f * TickRate;
 }

@@ -1,4 +1,4 @@
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -14,29 +14,29 @@ sealed partial class Game
         mineTime = 0;
         settingsStatus = "Changes apply immediately. Save keeps them for next time.";
         settingsSaveFailed = false;
-        Raylib.EnableCursor();
+        Gfx.EnableCursor();
     }
 
     void CloseSettings()
     {
         settingsOpen = false;
-        if (FrontendVisible || paused || inventoryOpen) Raylib.EnableCursor();
-        else Raylib.DisableCursor();
+        if (FrontendVisible || paused || inventoryOpen) Gfx.EnableCursor();
+        else Gfx.DisableCursor();
     }
 
     void DrawSettingsPanel()
     {
-        int screenWidth = Raylib.GetScreenWidth(), screenHeight = Raylib.GetScreenHeight();
+        int screenWidth = Gfx.GetScreenWidth(), screenHeight = Gfx.GetScreenHeight();
         int width = Math.Min(760, screenWidth - 48), height = Math.Min(590, screenHeight - 40);
         int x = (screenWidth - width) / 2, y = (screenHeight - height) / 2;
         int left = x + 28, contentWidth = width - 56;
-        Raylib.DrawRectangle(0, 0, screenWidth, screenHeight, new Color(9, 16, 24, 214));
-        Raylib.DrawRectangle(x, y, width, height, ink);
-        Raylib.DrawRectangle(x, y, 4, height, accent);
-        Raylib.DrawText("SETTINGS", left, y + 25, 30, Color.White);
+        Gfx.DrawRectangle(0, 0, screenWidth, screenHeight, new Color(9, 16, 24, 214));
+        Gfx.DrawRectangle(x, y, width, height, ink);
+        Gfx.DrawRectangle(x, y, 4, height, accent);
+        Ui.Text("SETTINGS", left, y + 25, 30, Color.White);
         DrawTextFit("Make movement comfortable and balance detail with performance.", left, y + 65, 15, contentWidth, muted);
 
-        Raylib.DrawText("FRAME RATE LIMIT", left, y + 107, 17, Color.White);
+        Ui.Text("FRAME RATE LIMIT", left, y + 107, 17, Color.White);
         DrawTextFit("Lower limits use less power. Higher limits can make movement smoother.", left, y + 132, 14, contentWidth, muted);
         int[] limits = [30, 60, 120, 144, 240, 0];
         int gap = 8, buttonWidth = (contentWidth - gap * (limits.Length - 1)) / limits.Length;
@@ -48,7 +48,7 @@ sealed partial class Game
             if (Button(rectangle, label, settings.TargetFps == limit))
             {
                 settings.TargetFps = limit;
-                Raylib.SetTargetFPS(settings.TargetFps);
+                Gfx.SetTargetFPS(settings.TargetFps);
                 SettingsChanged();
             }
         }
@@ -75,6 +75,8 @@ sealed partial class Game
         DrawTextFit(settingsStatus, left, y + 462, 14, contentWidth,
             settingsSaveFailed ? new Color(255, 151, 137, 255) : accent);
         DrawTextFit("Your hotbar and selected slot are saved with these settings.", left, y + 489, 13, contentWidth, muted);
+        DrawTextFit("Skin: drop a 64x64 PNG onto the window.", left, y + 508, 13, contentWidth - 150, muted);
+        if (LocalSkin() is not null && Button(new Rectangle(x + width - 168, y + 496, 140, 32), "REMOVE SKIN")) RemoveSkin();
         int footer = y + height - 56;
         if (Button(new Rectangle(left, footer, 115, 36), "SAVE", true))
         {
@@ -99,7 +101,7 @@ sealed partial class Game
         {
             settings.ResetToDefaults();
             settings.ApplyToPalette(palette);
-            Raylib.SetTargetFPS(settings.TargetFps);
+            Gfx.SetTargetFPS(settings.TargetFps);
             renderer.DrawDistance = settings.DrawDistance;
             settingsStatus = "Default settings and hotbar restored. Save to keep them.";
             settingsSaveFailed = false;
@@ -117,24 +119,24 @@ sealed partial class Game
         float value, float minimum, float maximum, float step, string valueText)
     {
         DrawTextFit(label, x, y, 17, width - 145, Color.White);
-        int valueWidth = Raylib.MeasureText(valueText, 16);
-        Raylib.DrawText(valueText, x + width - valueWidth, y + 1, 16, accent);
+        int valueWidth = Ui.Measure(valueText, 16);
+        Ui.Text(valueText, x + width - valueWidth, y + 1, 16, accent);
         DrawTextFit(description, x, y + 24, 14, width, muted);
         var hit = new Rectangle(x, y + 41, width, 22);
-        var mouse = Raylib.GetMousePosition();
-        bool hovered = Raylib.CheckCollisionPointRec(mouse, hit);
-        if (hovered && Raylib.IsMouseButtonPressed(MouseButton.Left))
+        var mouse = Gfx.GetMousePosition();
+        bool hovered = Gfx.CheckCollisionPointRec(mouse, hit);
+        if (hovered && Gfx.IsMouseButtonPressed(MouseButton.Left))
         {
             float fraction = Math.Clamp((mouse.X - x) / width, 0f, 1f);
             value = Math.Clamp(minimum + MathF.Round(fraction * (maximum - minimum) / step) * step, minimum, maximum);
         }
         float position = (value - minimum) / (maximum - minimum);
         int trackY = y + 49;
-        Raylib.DrawRectangle(x, trackY, width, 6, tileColor);
-        Raylib.DrawRectangle(x, trackY, (int)(width * position), 6, accent);
+        Gfx.DrawRectangle(x, trackY, width, 6, tileColor);
+        Gfx.DrawRectangle(x, trackY, (int)(width * position), 6, accent);
         int knobX = x + (int)(width * position);
-        Raylib.DrawCircle(knobX, trackY + 3, hovered ? 8 : 7, accent);
-        Raylib.DrawCircle(knobX, trackY + 3, 3, ink);
+        Gfx.DrawCircle(knobX, trackY + 3, hovered ? 8 : 7, accent);
+        Gfx.DrawCircle(knobX, trackY + 3, 3, ink);
         return value;
     }
 }

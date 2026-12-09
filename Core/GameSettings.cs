@@ -107,7 +107,7 @@ public sealed class GameSettings
         var resolved = hotbar.ToArray();
         if (hotbarIds is not null)
             for (int slot = 0; slot < resolved.Length; slot++)
-                if (palette.Blocks.TryGetBlock(new ContentId(hotbarIds[slot]), out var block) && block is not (Block.Air or Block.Bedrock))
+                if (palette.Blocks.TryGetBlock(new ContentId(hotbarIds[slot]), out var block) && BlockCatalog.IsItem(block))
                     resolved[slot] = block;
         Array.Copy(resolved, palette.Hotbar, palette.Hotbar.Length);
         lastAppliedHotbar = resolved;
@@ -127,7 +127,7 @@ public sealed class GameSettings
                 ReferenceEquals(lastAppliedRegistry, palette.Blocks) && palette.Hotbar[slot] == lastAppliedHotbar[slot] &&
                 !palette.Blocks.TryGetBlock(new ContentId(hotbarIds[slot]), out _);
             if (keepMissing) ids[slot] = hotbarIds![slot];
-            else if (palette.Blocks.IsValid(palette.Hotbar[slot]) && palette.Hotbar[slot] is not (Block.Air or Block.Bedrock))
+            else if (palette.Blocks.IsValid(palette.Hotbar[slot]) && BlockCatalog.IsItem(palette.Hotbar[slot]))
                 ids[slot] = palette.Blocks.GetId(palette.Hotbar[slot]).ToString();
             else ids[slot] = GameRegistries.Default.Blocks.GetId(fallback[slot]).ToString();
         }
@@ -162,7 +162,7 @@ public sealed class GameSettings
         // Existing settings have eight slots. Keep their selections and append the new default ninth slot.
         if (value is null || value.Length is not (8 or BlockPaletteModel.HotbarCount)) return valid;
         for (int slot = 0; slot < value.Length; slot++)
-            if (BlockCatalog.IsValid(value[slot]) && value[slot] is not (Block.Air or Block.Bedrock))
+            if (BlockCatalog.IsValid(value[slot]) && BlockCatalog.IsItem(value[slot]))
                 valid[slot] = value[slot];
         return valid;
     }

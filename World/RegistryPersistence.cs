@@ -34,6 +34,8 @@ public sealed partial class World
         public long TickCount { get; init; }
         public bool IsStreaming { get; init; }
         public int GenerationVersion { get; init; } = 2;
+        public GameMode Mode { get; init; }
+        public int Health { get; init; } = Vitals.MaximumHealth;
         public ColumnCoord[]? KnownColumns { get; init; } = [];
         public FallingBlockSaveState? FallingBlocks { get; init; }
         public InventorySaveState? ItemInventory { get; init; }
@@ -75,7 +77,7 @@ public sealed partial class World
         var data = new SnapshotData(3, palette.ToArray(), cells, Switches.Where(Inside).ToArray(), counts, position, yaw, pitch)
         {
             Seed = Seed, TerrainVersion = TerrainVersion, TickCount = TickCount,
-            IsStreaming = IsStreaming, GenerationVersion = GenerationVersion, KnownColumns = KnownColumns.ToArray(), FallingBlocks = FallingBlocks.Capture(), ItemInventory = CaptureInventory(), NetworkPlayers = CaptureNetworkPlayers(),
+            IsStreaming = IsStreaming, GenerationVersion = GenerationVersion, Mode = Mode, Health = PlayerHealth, KnownColumns = KnownColumns.ToArray(), FallingBlocks = FallingBlocks.Capture(), ItemInventory = CaptureInventory(), NetworkPlayers = CaptureNetworkPlayers(),
             BlockData = blockPayloads.Where(p => Inside(p.Key) && Get(p.Key) != Block.Air && p.Value.Data.HasValue).Select(p => new CellData(p.Key, p.Value.Data!.Value)).ToArray(),
             ExtraCells = OccupiedCells().Where(cell => !Inside(cell)).Select(cell => new ExtraCell(cell, GetPersistentId(cell).ToString(), GetBlockData(cell), Switches.Contains(cell))).ToArray()
         };
@@ -125,8 +127,8 @@ public sealed partial class World
     {
         ValidatePlayer(data.Position, data.Yaw, data.Pitch, data.IsStreaming);
         FallingBlockSystem.ValidateState(data.FallingBlocks);
-        if (data.KnownColumns is null || data.GenerationVersion != 2 || data.KnownColumns.Distinct().Count() != data.KnownColumns.Length || data.KnownColumns.Any(c => !new ChunkCoord(c.X, 0, c.Z).IsValid)) throw new InvalidDataException("Invalid streaming metadata.");
-        if (data.TerrainVersion is not (0 or 1 or 2) || data.TickCount < 0 ||
+        if (data.KnownColumns is null || data.GenerationVersion is not (2 or 3) || data.KnownColumns.Distinct().Count() != data.KnownColumns.Length || data.KnownColumns.Any(c => !new ChunkCoord(c.X, 0, c.Z).IsValid)) throw new InvalidDataException("Invalid streaming metadata.");
+        if (data.TerrainVersion is not (0 or 1 or 2 or 3) || data.TickCount < 0 ||
             data.Palette is null || data.Palette.Length is < 1 or > 44800 ||
             data.Cells is null || data.Cells.Length != Size * Height * Size ||
             data.Switches is null || data.Counts is null || data.BlockData is null || data.ExtraCells is null)
@@ -182,6 +184,8 @@ public sealed partial class World
             else unknown.Add(name, count);
         }
         InstallState(chunks, payloads, inventory, unknown, allSwitches, data.Seed, data.TerrainVersion, data.TickCount);
+        RequireModeState(data.Mode, data.Health);
+        Mode = data.Mode; PlayerHealth = data.Health;
         RestoreInventory(data.ItemInventory);
         RestoreNetworkPlayers(data.NetworkPlayers);
         SetStreamingState(data.IsStreaming, data.GenerationVersion, data.KnownColumns);
@@ -198,7 +202,7 @@ public sealed partial class World
         unknownInventory.Clear(); foreach (var pair in unknown) unknownInventory.Add(pair.Key, pair.Value);
         Inventory = inventory; Switches = switches.ToHashSet();
         Seed = seed; TerrainVersion = terrainVersion; TickCount = ticks;
-        SetStreamingState(false, 2); FallingBlocks.Restore(null);
+        SetStreamingState(false, 2); FallingBlocks.Restore(null); Mode = GameMode.Sandbox; PlayerHealth = Vitals.MaximumHealth;
         RecomputePower(); ClearHistory();
         foreach (var coord in Chunks.Chunks.Keys) FallingBlocks.OnChunkLoaded(coord);
     }

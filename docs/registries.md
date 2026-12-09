@@ -10,7 +10,7 @@ Registry<T>는 Register(ContentId, value)로 등록하고 int 런타임 ID를 �
 
 GameRegistries.Create(configure)의 순서는 다음과 같다.
 
-1. 내장 블록 181개(기존 180개와 제작대, 설치 가능 179개)를 BlockRegistry에 등록한다. 공기/기반암을 제외한 블록 아이템은 Item Registry에도 등록하고 별도 막대 아이템을 추가한다. 총 아이템은 180종이다.
+1. 내장 블록 182개(기존 180개와 제작대·물, 설치 가능 179개)를 BlockRegistry에 등록한다. 공기/기반암/물을 제외한 블록 아이템은 Item Registry에도 등록하고 별도 막대 아이템을 추가한다. 총 아이템은 180종이다.
 2. configure 콜백에서 추가 블록·아이템·엔티티 타입을 등록한다.
 3. Blocks, Items, EntityTypes를 모두 Freeze한다.
 4. 동결된 GameRegistries를 World 생성자에 넘긴다. 생략하면 GameRegistries.Default를 사용한다.

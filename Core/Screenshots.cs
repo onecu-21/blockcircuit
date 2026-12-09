@@ -1,4 +1,4 @@
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -10,7 +10,7 @@ sealed partial class Game
             string directory = Path.Combine(dataDirectory, "screenshots");
             Directory.CreateDirectory(directory);
             string path = Path.Combine(directory, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss-fff}-{Guid.NewGuid():N}.png");
-            Raylib.TakeScreenshot(path);
+            Gfx.TakeScreenshot(path);
             if (!File.Exists(path)) throw new IOException("Screenshot file could not be written.");
             Notice("Screenshot saved in BlockCircuit/screenshots.");
             GameLog.Write(logPath, "screenshot", path);

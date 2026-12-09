@@ -47,7 +47,7 @@ public sealed class WorldLibrary
         string path=id==LegacyId?Path.Combine(dataRoot,"world.json"):Path.Combine(WorldDirectory(id),"world.json");
         EnsureNoLinks(path);EnsureNoLinks(path+".bak");EnsureNoLinks(path+".chunks");EnsureNoLinks(path+".lock");return path;
     }
-    public (WorldEntry Entry,World World) Create(string name,int seed,bool classic=false,IEnumerable<Block>? preferredHotbar=null)
+    public (WorldEntry Entry,World World) Create(string name,int seed,bool classic=false,IEnumerable<Block>? preferredHotbar=null,GameMode mode=GameMode.Sandbox)
     {
         name=ValidName(name);EnsureNoLinks(dataRoot);EnsureNoLinks(worldsRoot);
         Directory.CreateDirectory(worldsRoot);
@@ -56,6 +56,7 @@ public sealed class WorldLibrary
         Directory.CreateDirectory(directory);
         // No other world's files are touched. A failed create remains recoverable in its own folder.
         var world=classic?new World(seed:seed,legacyTerrain:true,registries:registries):World.CreateStreaming(seed,registries);
+        world.Mode=mode;if(world.HasHealth)Array.Clear(world.Inventory);
         world.EnableStreaming();world.EnableSlotInventory(preferredHotbar);
         world.Save(GetSavePath(id),world.Spawn(),MathF.PI,-.18f);
         var now=DateTime.UtcNow;var info=new Info(MetadataVersion,id,name,seed,classic,now,now,false);

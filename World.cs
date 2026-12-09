@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using BlockCircuit.Api;
 
 namespace BlockCircuit;
 
@@ -25,7 +26,12 @@ public sealed partial class World
     public GameRegistries Registries { get; }
     public EventHub Events { get; } = new();
     public long TickCount { get; private set; }
-    public void Tick() { TickCount++; Events.Publish(new GameTickEvent(this, TickCount)); FallingBlocks.Tick(); }
+    public void Tick()
+    {
+        ServerTickEvents.Invoke(ServerTickEvents.START_SERVER_TICK, this);
+        TickCount++; Events.Publish(new GameTickEvent(this, TickCount)); FallingBlocks.Tick();
+        ServerTickEvents.Invoke(ServerTickEvents.END_SERVER_TICK, this);
+    }
     // Legacy flattened format is materialized only for saves and compatibility checks.
     // Mutating this snapshot never mutates the live world or bypasses mesh invalidation.
     public byte[] Blocks
@@ -84,7 +90,7 @@ public sealed partial class World
     public bool Inside(Cell p) => p.X >= 0 && p.X < Size && p.Y >= 0 && p.Y < Height && p.Z >= 0 && p.Z < Size;
     private static int Index(Cell p) => (p.Y * Size + p.Z) * Size + p.X;
     public Block Get(Cell p) => Chunks.Get(p);
-    public bool Solid(Cell p) => Get(p) is not (Block.Air or Block.Wire or Block.Lever);
+    public bool Solid(Cell p) => Get(p) is not (Block.Air or Block.Wire or Block.Lever or Block.Water);
 
     public void Set(Cell p, Block b)
     {
@@ -149,9 +155,10 @@ public sealed partial class World
 
     private void CreateDemoCircuit()
     {
-        Set(new(18, 10, 18), Block.Lever);
-        for (int x = 19; x <= 23; x++) Set(new(x, 10, 18), Block.Wire);
-        Set(new(24, 10, 18), Block.Lamp);
+        int y = GroundLevel;
+        Set(new(18, y, 18), Block.Lever);
+        for (int x = 19; x <= 23; x++) Set(new(x, y, 18), Block.Wire);
+        Set(new(24, y, 18), Block.Lamp);
     }
 
     private static Block RockAt(int x, int y, int z, Random random)
@@ -203,13 +210,19 @@ public sealed partial class World
         }
     }
 
-    public Vector3 Spawn() => new(20.5f, 10.01f, 23.5f);
+    public Vector3 Spawn() => new(20.5f, GroundLevel + .01f, 23.5f);
+    // The first free cell above the flat spawn area.
+    int GroundLevel => IsStreaming && GenerationVersion >= 3 ? StreamingTerrainGenerator.SpawnHeight + 1 : 10;
 
     public void RecomputePower() => Circuits.Rebuild();
 
     public bool Toggle(Cell p)
     {
-        if (Get(p) != Block.Lever) return false;
+        var target = Get(p);
+        if (target != Block.Lever && !Registries.Blocks.GetInfo(target).Interactable) return false;
+        var used = UseBlockCallback.Invoke(this, p, Registries.Blocks.GetId(target));
+        if (used != ActionResult.PASS) return used == ActionResult.SUCCESS;
+        if (target != Block.Lever) return false;
         return PerformEdit(() =>
         {
             var before = new EditCellState(Block.Lever, Switches.Contains(p), blockPayloads.GetValueOrDefault(p));
@@ -222,8 +235,27 @@ public sealed partial class World
 
     public bool Mine(Cell p)
     {
+        if (!CanModifyBlocks) return false;
+        var state = Registries.Blocks.GetId(Get(p));
+        if (Get(p) == Block.Air || !PlayerBlockBreakEvents.Allows(this, p, state) || !Break(p)) return false;
+        PlayerBlockBreakEvents.Broke(this, p, state);
+        return true;
+    }
+
+    /// <summary>Changes a block without using anyone's inventory, for mods. False if the chunk is not loaded.</summary>
+    public bool SetBlockState(Cell p, ContentId id)
+    {
+        if (IsNetworkReplica || !(IsStreaming ? IsCellAvailable(p) && p.Y is >= 0 and <= 255 : Inside(p))) return false;
+        var block = id.ToString() == "blockcircuit:air" ? Block.Air : Registries.Blocks.GetBlock(id);
+        Set(p, block);
+        return true;
+    }
+
+    // The world itself may break supported wiring in any mode, for example under a falling block.
+    internal bool Break(Cell p)
+    {
         var b = Get(p);
-        if (b is Block.Air or Block.Bedrock || IsMissing(p) || Inventory[(int)b] == int.MaxValue || !CanCollectMining(p)) return false;
+        if (!BlockCatalog.IsItem(b) || IsMissing(p) || !InfiniteBlocks && (Inventory[(int)b] == int.MaxValue || !CanCollectMining(p))) return false;
         bool success = PerformEdit(() =>
         {
             ChangeInventory(b, 1);
@@ -236,7 +268,7 @@ public sealed partial class World
 
     public bool Place(Cell p, Block b)
     {
-        if (!Registries.Blocks.IsValid(b) || !(IsStreaming ? IsCellAvailable(p) && p.Y <= 255 : Inside(p)) || Get(p) != Block.Air || b is Block.Air or Block.Bedrock || Inventory[(int)b] <= 0 || Items is not null && Items.Available(Registries.Blocks.GetId(b)) == 0) return false;
+        if (!CanModifyBlocks || !Registries.Blocks.IsValid(b) || !(IsStreaming ? IsCellAvailable(p) && p.Y <= 255 : Inside(p)) || !(Get(p) == Block.Air || Get(p) == Block.Water && b is not (Block.Wire or Block.Lever)) || !BlockCatalog.IsItem(b) || !InfiniteBlocks && (Inventory[(int)b] <= 0 || Items is not null && Items.Available(Registries.Blocks.GetId(b)) == 0)) return false;
         if (b is Block.Wire or Block.Lever && !Solid(p + new Cell(0, -1, 0))) return false;
         bool success = PerformEdit(() =>
         {
@@ -277,6 +309,8 @@ public sealed partial class World
 
     private void ChangeInventory(Block block, int delta)
     {
+        // Creative building neither spends nor collects blocks.
+        if (InfiniteBlocks) return;
         if (Items is not null)
         {
             if(delta>0)Items.Reclaim(Registries.Blocks.GetId(block),delta);
@@ -394,7 +428,7 @@ public sealed partial class World
         RestoreInventory(null);RestoreNetworkPlayers(null);
         Inventory = inventory;
         Switches = switches;
-        SetStreamingState(false, 2); FallingBlocks.Restore(null);
+        SetStreamingState(false, 2); FallingBlocks.Restore(null); Mode = GameMode.Sandbox; PlayerHealth = Vitals.MaximumHealth;
         RecomputePower();
         ClearHistory();
         foreach (var coord in Chunks.Chunks.Keys) FallingBlocks.OnChunkLoaded(coord);

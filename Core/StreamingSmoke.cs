@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 
 namespace BlockCircuit;
 
-/// <summary>Real OpenGL exercise of asynchronous residency, GPU lifetime, and textured falling blocks.</summary>
+/// <summary>Real Vulkan exercise of asynchronous residency, GPU lifetime, and textured falling blocks.</summary>
 static class StreamingSmoke
 {
     public static void Run()
@@ -13,18 +13,18 @@ static class StreamingSmoke
         string directory = Path.Combine(Path.GetTempPath(), "blockcircuit-stream-smoke-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var world = World.CreateStreaming(2026);
-        var near = new Vector3(20.5f, 10, 20.5f);
-        var far = new Vector3(-88.5f, 10, -88.5f);
-        Cell fallingSource = new(20, 15, 20), landed = new(20, 10, 20), marker = new(21, 11, 21);
+        var near = new Vector3(20.5f, 25, 20.5f);
+        var far = new Vector3(-88.5f, 25, -88.5f);
+        Cell fallingSource = new(20, 30, 20), landed = new(20, 25, 20), marker = new(21, 26, 21);
         var times = new List<double>();
         int phase = 0, frames = 0, maximumJobs = 0, maximumUploads = 0;
         bool sawFall = false, workerGuard = false, wrotePreview = false;
         var clock = new GameClock();
         var streamer = new WorldStreamer(world, Path.Combine(directory, "world.json"),
             new StreamingOptions { MaxLoadJobs = 2, MaxResidentColumns = 16 });
-        Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint);
-        Raylib.InitWindow(960, 640, "BlockCircuit | streaming and gravity verification");
-        Raylib.SetTargetFPS(60);
+        Gfx.SetConfigFlags(ConfigFlags.Msaa4xHint);
+        Gfx.InitWindow(960, 640, "BlockCircuit | streaming and gravity verification");
+        Gfx.SetTargetFPS(60);
         var renderer = new BlockRenderer { DrawDistance = 64 };
         try
         {
@@ -55,11 +55,11 @@ static class StreamingSmoke
 
                 var camera = new Camera3D { Position = position + new Vector3(13, 15, 17), Target = position + new Vector3(0, 2, 0),
                     Up = Vector3.UnitY, FovY = 70, Projection = CameraProjection.Perspective };
-                Raylib.BeginDrawing(); Raylib.ClearBackground(BlockRenderer.HorizonColor); renderer.DrawSky(camera, 960, 640);
-                Raylib.BeginMode3D(camera); renderer.DrawWorld(world, camera, 1.5f);
-                renderer.DrawFallingBlocks(world, clock.Alpha, camera); Raylib.EndMode3D();
-                Raylib.DrawText($"STREAMING / GRAVITY  phase {phase}  columns {streamer.ResidentColumnCount}  falling {world.FallingBlocks.Active.Count}", 20, 20, 18, Color.White);
-                Raylib.EndDrawing();
+                Gfx.BeginDrawing(); Gfx.ClearBackground(BlockRenderer.HorizonColor); renderer.DrawSky(camera, 960, 640);
+                Gfx.BeginMode3D(camera); renderer.DrawWorld(world, camera, 1.5f);
+                renderer.DrawFallingBlocks(world, clock.Alpha, camera); Gfx.EndMode3D();
+                Ui.Text($"STREAMING / GRAVITY  phase {phase}  columns {streamer.ResidentColumnCount}  falling {world.FallingBlocks.Active.Count}", 20, 20, 18, Color.White);
+                Gfx.EndDrawing();
                 maximumJobs = Math.Max(maximumJobs, streamer.PendingJobs);
                 maximumUploads = Math.Max(maximumUploads, renderer.MeshBuildsThisFrame);
                 Require(renderer.MeshBuildsThisFrame <= BlockRenderer.MaximumChunkUploadsPerFrame && streamer.PendingJobs <= 2,
@@ -71,7 +71,7 @@ static class StreamingSmoke
                     Require(workerGuard, "GPU entry points reject worker-thread access before native calls");
                 }
                 if (!wrotePreview && world.FallingBlocks.Active.Count > 0)
-                { Raylib.TakeScreenshot("falling-preview.png"); wrotePreview = true; }
+                { Gfx.TakeScreenshot("falling-preview.png"); wrotePreview = true; }
                 times.Add(Stopwatch.GetElapsedTime(frameStart).TotalMilliseconds);
                 frames++;
                 if (phase == 5 && frames >= 150 && renderer.PendingMeshJobs == 0) break;
@@ -80,12 +80,12 @@ static class StreamingSmoke
                 "streamed reentry and animated falling complete within the bounded smoke run");
             Require(renderer.BackgroundMeshCompletions > 0 && renderer.ReleasedMeshCount > 0,
                 "background CPU geometry uploads and evicted GPU buffers are exercised");
-            Raylib.TakeScreenshot("streaming-preview.png");
+            Gfx.TakeScreenshot("streaming-preview.png");
             streamer.FlushSaves(near, .2f, -.1f);
         }
         finally
         {
-            streamer.Dispose(); renderer.Dispose(); Raylib.CloseWindow(); Directory.Delete(directory, recursive: true);
+            streamer.Dispose(); renderer.Dispose(); Gfx.CloseWindow(); Directory.Delete(directory, recursive: true);
         }
         Require(renderer.GpuBufferCount == 0 && renderer.CachedChunkCount == 0 && renderer.PendingMeshJobs == 0 &&
             renderer.GpuAllocationCount == renderer.ReleasedMeshCount, "shutdown releases all GPU buffers and CPU jobs");

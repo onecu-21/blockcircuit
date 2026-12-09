@@ -4,7 +4,7 @@ namespace BlockCircuit;
 
 public sealed record NetPose(Vector3 Position,float Yaw,float Pitch,bool Flying=false);
 public sealed record RemotePlayerState(Guid Id,string Name,Vector3 Position,float Yaw,float Pitch,bool Flying=false);
-public enum NetCommandKind { Place, Mine, Toggle, Click, Shift, Drag, Assign, Craft, Drop }
+public enum NetCommandKind { Place, Mine, Toggle, Click, Shift, Drag, Assign, Craft, Drop, Respawn }
 
 /// <summary>A player intent, never a client-provided replacement inventory or world state.</summary>
 public sealed record NetCommand(NetCommandKind Kind)
@@ -24,8 +24,9 @@ public sealed record NetCommand(NetCommandKind Kind)
     public Cell? Bench { get; init; }
 }
 
-internal sealed record NetHello(int Version,string Fingerprint,string Name,string Password,Guid Identity);
-internal sealed record NetWelcome(int Version,Guid PlayerId,int Seed,bool Streaming,NetPose Spawn,PlayerInventoryState Inventory);
+internal sealed record NetHello(int Version,string Fingerprint,string Name,string Password,Guid Identity,byte[]? Skin=null);
+internal sealed record NetSkin(Guid Id,byte[] Png);
+internal sealed record NetWelcome(int Version,Guid PlayerId,int Seed,bool Streaming,NetPose Spawn,PlayerInventoryState Inventory,GameMode Mode,int GenerationVersion);
 internal sealed record NetChunk(ChunkCoord Coord,ChunkFileData? Data);
 internal sealed record NetPower(Cell Cell,int Level);
 internal sealed record NetState(long Tick,long AckSequence,bool TerrainReady,bool CorrectPosition,RemotePlayerState[] Players,PlayerInventoryState Inventory,

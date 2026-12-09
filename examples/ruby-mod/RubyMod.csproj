@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <!-- The game supplies itself at run time, so only the mod's own DLL is shipped. -->
+  <ItemGroup><ProjectReference Include="../../BlockCircuit.csproj" Private="false" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="fabric.mod.json" LogicalName="fabric.mod.json" />
+    <EmbeddedResource Include="resources/**/*" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

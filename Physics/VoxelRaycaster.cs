@@ -9,7 +9,7 @@ public static class VoxelRaycaster
     /// The starting cell is floor(origin); a starting hit returns that cell as Previous too.
     /// An exact boundary moving negatively crosses at distance zero. Simultaneous crossings
     /// visit X, then Y, then Z, testing each intermediate voxel so Previous stays face-adjacent.
-    /// Zero/non-finite directions, non-finite origins and nonpositive/non-finite ranges miss.
+    /// Water is passed through. Zero/non-finite directions, non-finite origins and nonpositive/non-finite ranges miss.
     /// </summary>
     public static (Cell Hit, Cell Previous)? Cast(Func<Cell, Block> getter, Vector3 origin, Vector3 direction, float range = 6)
     {
@@ -32,7 +32,7 @@ public static class VoxelRaycaster
 
         while (true)
         {
-            if (getter(cell) != Block.Air) return (cell, previous);
+            if (getter(cell) is not (Block.Air or Block.Water)) return (cell, previous);
             previous = cell;
             if (nextX <= nextY && nextX <= nextZ)
             {

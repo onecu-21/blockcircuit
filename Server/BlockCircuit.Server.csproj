@@ -5,8 +5,16 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Raylib-cs" Version="6.1.0" />
-    <Compile Include="../**/*.cs" Exclude="../**/obj/**;../**/bin/**;../dist/**;../Program.cs;../Server/**" />
+    <PackageReference Include="Silk.NET.Vulkan" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Vulkan.Extensions.KHR" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Vulkan.Extensions.EXT" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.GLFW" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Shaderc" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Shaderc.Native" Version="2.23.0" />
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
+    <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
+    <PackageReference Include="StbTrueTypeSharp" Version="1.26.13" />
+    <Compile Include="../**/*.cs" Exclude="../**/obj/**;../**/bin/**;../dist/**;../artifacts/**;../examples/**;../Program.cs;../Server/**" />
     <Compile Include="Program.cs" />
     <EmbeddedResource Include="../Assets/recipes.json" LogicalName="BlockCircuit.recipes.json" />
   </ItemGroup>

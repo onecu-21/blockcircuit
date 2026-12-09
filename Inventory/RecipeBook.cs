@@ -9,14 +9,20 @@ public sealed class RecipeBook
     readonly List<Recipe> recipes=[];
     public int Count=>recipes.Count;
     RecipeBook(ItemRegistry items){this.items=items;}
-    public static RecipeBook LoadDefault(ItemRegistry items)=>LoadJson(items,DefaultJson());
-    public static string DefaultJson()
+    public static RecipeBook LoadDefault(ItemRegistry items)=>LoadJson(items,DefaultJson(items));
+    internal static string DefaultJson(ItemRegistry items)
     {
         string path=Path.Combine(AppContext.BaseDirectory,"Assets","recipes.json");
-        if(File.Exists(path))return File.ReadAllText(path);
-        using var stream=typeof(RecipeBook).Assembly.GetManifestResourceStream("BlockCircuit.recipes.json")
-            ??throw new InvalidOperationException("Embedded recipes are missing.");
-        using var reader=new StreamReader(stream);return reader.ReadToEnd();
+        string json;
+        if(File.Exists(path))json=File.ReadAllText(path);
+        else
+        {
+            using var stream=typeof(RecipeBook).Assembly.GetManifestResourceStream("BlockCircuit.recipes.json")
+                ??throw new InvalidOperationException("Embedded recipes are missing.");
+            using var reader=new StreamReader(stream);json=reader.ReadToEnd();
+        }
+        if(items.ModRecipes.Count==0)return json;
+        return json.TrimEnd()[..^1]+","+string.Join(",",items.ModRecipes)+"]";
     }
     public static RecipeBook LoadJson(ItemRegistry items,string json)
     {

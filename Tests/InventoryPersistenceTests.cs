@@ -65,7 +65,7 @@ public static class InventoryPersistenceTests
             var oldData=new World.SaveData(2,old.Blocks,[],old.Inventory.Take(180).ToArray(),old.Spawn(),0,0);
             File.WriteAllText(snapshot,JsonSerializer.Serialize(oldData,options));
             old.Load(snapshot);old.EnableSlotInventory();
-            Check(old.Inventory.Length==181&&old.Inventory[(int)Block.Stone]==128,"original 180-entry v2 saves migrate after the crafting table was appended");
+            Check(old.Inventory.Length==182&&old.Inventory[(int)Block.Stone]==128,"original 180-entry v2 saves migrate after the crafting table was appended");
             var current=new World(false);current.EnableSlotInventory();current.Save(path,current.Spawn(),0,0);
             var state=current.CaptureInventory();
             var created=WorldSession.Create(current,current.Spawn(),0,0,188,false,path);

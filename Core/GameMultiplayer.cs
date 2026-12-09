@@ -1,7 +1,7 @@
 using System.Net;
 using System.Numerics;
 using System.Text.Json;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 using BlockCircuit;
 
 sealed partial class Game
@@ -51,13 +51,13 @@ sealed partial class Game
     {
         EnsureNetworkProfile();multiplayerOpen=true;
         inventoryOpen=settingsOpen=newWorldOpen=false;searchFocused=false;inventoryGesture.Cancel();
-        ResetSimulation();Raylib.EnableCursor();
+        ResetSimulation();Gfx.EnableCursor();
     }
     void CloseMultiplayer()
     {
         if(NetworkConnecting){LeaveMultiplayer();networkStatus="Connection canceled.";}
         multiplayerOpen=false;ResetSimulation();
-        if(FrontendVisible||paused)Raylib.EnableCursor();else Raylib.DisableCursor();
+        if(FrontendVisible||paused)Gfx.EnableCursor();else Gfx.DisableCursor();
     }
     void BeginHosting()
     {
@@ -67,7 +67,7 @@ sealed partial class Game
             EnsureNetworkProfile();SaveNetworkProfile();
             if(!int.TryParse(networkPort,out int port))return;
             world.EnableSlotInventory(palette.Hotbar);
-            multiplayerHost=new(world,port,networkPassword,networkName,IPAddress.Any);
+            multiplayerHost=new(world,port,networkPassword,networkName,IPAddress.Any,LocalSkin());
             hostAddresses=string.Join(", ",System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
                 .Where(n=>n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up)
                 .SelectMany(n=>n.GetIPProperties().UnicastAddresses)
@@ -100,7 +100,7 @@ sealed partial class Game
             var completed=connectTask;connectTask=null;
             try{
                 var peer=completed.GetAwaiter().GetResult();
-                multiplayerClient=new(peer,networkName,networkPassword,networkIdentity,world.Registries);
+                multiplayerClient=new(peer,networkName,networkPassword,networkIdentity,world.Registries,LocalSkin());
                 networkStatus="Checking server and loading terrain...";
             }catch(Exception e){networkStatus="Connection failed: "+e.GetBaseException().Message;LeaveMultiplayer();}
             finally{connectCancellation?.Dispose();connectCancellation=null;}
@@ -118,11 +118,11 @@ sealed partial class Game
                 Notice(networkStatus);return;
             }
             if(client.Ready&&ReferenceEquals(world,soloWorld)&&client.World is {} replica){
-                world=replica;palette.Blocks=world.Registries.Blocks;startup.EnterWorld();
+                world=replica;palette.Blocks=world.Registries.Blocks;vitals.Reset();startup.EnterWorld();
                 if(client.LocalPose is {} spawn){feet=spawn.Position;yaw=spawn.Yaw;pitch=spawn.Pitch;player.Flying=spawn.Flying;}
                 player.VerticalVelocity=0;paused=false;ResetSimulation();SyncHotbar();
                 networkStatus="Connected. F8 to leave.";
-                multiplayerOpen=false;Raylib.DisableCursor();
+                multiplayerOpen=false;Gfx.DisableCursor();
             }
             else if(client.ConsumePositionCorrection() is {} corrected){
                 feet=corrected.Position;previousFeet=feet;player.VerticalVelocity=0;
@@ -147,13 +147,13 @@ sealed partial class Game
         multiplayerHost?.Dispose();multiplayerHost=null;
         if(soloWorld is not null){
             world=soloWorld;soloWorld=null;palette.Blocks=world.Registries.Blocks;
-            feet=soloFeet;yaw=soloYaw;pitch=soloPitch;player.Flying=soloFlying;palette.SelectedSlot=soloSlot;
+            feet=soloFeet;yaw=soloYaw;pitch=soloPitch;player.Flying=soloFlying;vitals.Reset(world.PlayerHealth);palette.SelectedSlot=soloSlot;
             player.VerticalVelocity=0;ResetSimulation();SyncHotbar();
         }
         if(joinedFromTitle){
             startup.ReturnToTitle();activeEntry=null;activeSavePath=null;
             if(renderer is not null)renderer.ResetWorldCache();
-            if(Raylib.IsWindowReady())Raylib.EnableCursor();
+            if(Gfx.IsWindowReady())Gfx.EnableCursor();
             joinedFromTitle=false;
         }
         peerMotion.Clear();inventoryGesture.Cancel();lastNetworkReply=0;
@@ -192,15 +192,15 @@ sealed partial class Game
     Vector3 PeerPosition(RemotePlayerState peer)
     {
         if(!peerMotion.TryGetValue(peer.Id,out var motion))return peer.Position;
-        return Vector3.Lerp(motion.From,motion.To,(float)Math.Clamp((Raylib.GetTime()-motion.Time)/.1,0,1));
+        return Vector3.Lerp(motion.From,motion.To,(float)Math.Clamp((Gfx.GetTime()-motion.Time)/.1,0,1));
     }
     void UpdatePeerMotion()
     {
         var peers=OtherPlayers().ToArray();var ids=peers.Select(p=>p.Id).ToHashSet();
         foreach(var id in peerMotion.Keys.Where(id=>!ids.Contains(id)).ToArray())peerMotion.Remove(id);
         foreach(var peer in peers){
-            if(!peerMotion.TryGetValue(peer.Id,out var old))peerMotion[peer.Id]=(peer.Position,peer.Position,Raylib.GetTime());
-            else if(old.To!=peer.Position)peerMotion[peer.Id]=(PeerPosition(peer),peer.Position,Raylib.GetTime());
+            if(!peerMotion.TryGetValue(peer.Id,out var old))peerMotion[peer.Id]=(peer.Position,peer.Position,Gfx.GetTime());
+            else if(old.To!=peer.Position)peerMotion[peer.Id]=(PeerPosition(peer),peer.Position,Gfx.GetTime());
         }
     }
     void DrawRemotePlayers()
@@ -208,18 +208,7 @@ sealed partial class Game
         foreach(var peer in OtherPlayers()){
             var position=PeerPosition(peer);
             if(Vector3.DistanceSquared(position,feet)>settings.DrawDistance*settings.DrawDistance*4)continue;
-            uint hash=(uint)peer.Id.GetHashCode();var shirt=new Color((byte)(65+hash%110),(byte)(90+(hash>>8)%100),(byte)(110+(hash>>16)%110),(byte)255);
-            Rlgl.PushMatrix();
-            try{
-                Rlgl.Translatef(position.X,position.Y,position.Z);Rlgl.Rotatef(peer.Yaw*180/MathF.PI,0,1,0);
-                Raylib.DrawCube(new(-.12f,.32f,0),.2f,.64f,.25f,ink);
-                Raylib.DrawCube(new(.12f,.32f,0),.2f,.64f,.25f,ink);
-                Raylib.DrawCube(new(0,1.07f,0),.43f,.84f,.26f,shirt);
-                Raylib.DrawCube(new(-.29f,1.07f,0),.14f,.8f,.22f,shirt);Raylib.DrawCube(new(.29f,1.07f,0),.14f,.8f,.22f,shirt);
-                Rlgl.Translatef(0,1.62f,0);Rlgl.Rotatef(-peer.Pitch*180/MathF.PI,1,0,0);
-                Raylib.DrawCube(Vector3.Zero,.38f,.38f,.38f,new Color(211,169,129,255));
-                Raylib.DrawCube(new(-.09f,.04f,.193f),.045f,.04f,.008f,ink);Raylib.DrawCube(new(.09f,.04f,.193f),.045f,.04f,.008f,ink);
-            }finally{Rlgl.PopMatrix();}
+            PeerModel(peer.Id).Draw(position,peer.Yaw,peer.Pitch,WalkSwing(peer.Id,position),1.8f);
         }
     }
     void DrawPeerNames(Camera3D camera)
@@ -228,32 +217,32 @@ sealed partial class Game
         foreach(var peer in OtherPlayers()){
             var position=PeerPosition(peer)+new Vector3(0,2,0);
             if(Vector3.Dot(position-camera.Position,Vector3.Normalize(camera.Target-camera.Position))<=0||Vector3.DistanceSquared(position,feet)>settings.DrawDistance*settings.DrawDistance)continue;
-            var screen=Raylib.GetWorldToScreen(position,camera);int size=14,width=Raylib.MeasureText(peer.Name,size);
-            Raylib.DrawRectangle((int)screen.X-width/2-5,(int)screen.Y-4,width+10,22,ink);
-            Raylib.DrawText(peer.Name,(int)screen.X-width/2,(int)screen.Y,size,accent);
+            var screen=Gfx.GetWorldToScreen(position,camera);int size=14,width=Ui.Measure(peer.Name,size);
+            Gfx.DrawRectangle((int)screen.X-width/2-5,(int)screen.Y-4,width+10,22,ink);
+            Ui.Text(peer.Name,(int)screen.X-width/2,(int)screen.Y,size,accent);
         }
     }
     void DrawMultiplayerPanel()
     {
-        int w=Math.Min(760,Raylib.GetScreenWidth()-48),h=510,x=(Raylib.GetScreenWidth()-w)/2,y=(Raylib.GetScreenHeight()-h)/2;
-        Raylib.DrawRectangle(0,0,Raylib.GetScreenWidth(),Raylib.GetScreenHeight(),new Color(9,16,24,220));Raylib.DrawRectangle(x,y,w,h,ink);Raylib.DrawRectangle(x,y,4,h,accent);
-        Raylib.DrawText("MULTIPLAYER",x+26,y+22,28,Color.White);
+        int w=Math.Min(760,Gfx.GetScreenWidth()-48),h=510,x=(Gfx.GetScreenWidth()-w)/2,y=(Gfx.GetScreenHeight()-h)/2;
+        Gfx.DrawRectangle(0,0,Gfx.GetScreenWidth(),Gfx.GetScreenHeight(),new Color(9,16,24,220));Gfx.DrawRectangle(x,y,w,h,ink);Gfx.DrawRectangle(x,y,4,h,accent);
+        Ui.Text("MULTIPLAYER",x+26,y+22,28,Color.White);
         DrawTextFit(HasPlayableWorld?"Open this world, or join a host by IP address. Shared worlds keep running in menus.":"Join a host by IP address. To host a world, open it from Singleplayer first.",x+26,y+63,14,w-52,muted);
         string[] labels=["PLAYER NAME","HOST IP / HOSTNAME","TCP PORT","PASSWORD (optional)"];
         string[] values=[networkName,networkAddress,networkPort,networkPassword];
         for(int i=0;i<4;i++){
             int row=y+105+i*59;var box=new Rectangle(x+230,row,w-256,38);
-            Raylib.DrawText(labels[i],x+26,row+12,14,Color.White);Raylib.DrawRectangleRec(box,tileColor);
-            if(Raylib.IsMouseButtonPressed(MouseButton.Left)&&Raylib.CheckCollisionPointRec(Raylib.GetMousePosition(),box))networkField=i;
-            if(i==networkField)Raylib.DrawRectangleLinesEx(box,1,accent);
+            Ui.Text(labels[i],x+26,row+12,14,Color.White);Gfx.DrawRectangleRec(box,tileColor);
+            if(Gfx.IsMouseButtonPressed(MouseButton.Left)&&Gfx.CheckCollisionPointRec(Gfx.GetMousePosition(),box))networkField=i;
+            if(i==networkField)Gfx.DrawRectangleLinesEx(box,1,accent);
             string shown=i==3?new string('*',values[i].Length):values[i];
             DrawTextFit(shown+(i==networkField?"_":""),x+240,row+12,16,w-280,Color.White);
         }
         if(!NetworkActive&&!NetworkConnecting){
             int editingField=networkField;int c;string text=values[editingField];int max=editingField switch{0=>24,1=>253,2=>5,_=>64};
-            while((c=Raylib.GetCharPressed())!=0)if(c is >=32 and <=126&&text.Length<max&&(networkField!=2||char.IsAsciiDigit((char)c)))text+=(char)c;
-            if(Raylib.IsKeyPressed(KeyboardKey.Backspace)&&text.Length>0)text=text[..^1];
-            if(Raylib.IsKeyPressed(KeyboardKey.Tab))networkField=(networkField+1)%4;
+            while((c=Gfx.GetCharPressed())!=0)if(c is >=32 and <=126&&text.Length<max&&(networkField!=2||char.IsAsciiDigit((char)c)))text+=(char)c;
+            if(Gfx.IsKeyPressed(KeyboardKey.Backspace)&&text.Length>0)text=text[..^1];
+            if(Gfx.IsKeyPressed(KeyboardKey.Tab))networkField=(networkField+1)%4;
             switch(editingField){case 0:networkName=text;break;case 1:networkAddress=text;break;case 2:networkPort=text;break;case 3:networkPassword=text;break;}
         }
         DrawTextFit(networkStatus.Length==0?"Host uses the current world. Joining preserves your local singleplayer save.":networkStatus,x+26,y+354,14,w-52,accent);

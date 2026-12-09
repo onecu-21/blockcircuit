@@ -58,12 +58,7 @@ public sealed class ChunkManager
         TrackContent(coord);
         chunk.Lifecycle.Retire();
         OnChunkRemoved?.Invoke(coord);
-        Touch(new(coord.X - 1, coord.Y, coord.Z));
-        Touch(new(coord.X + 1, coord.Y, coord.Z));
-        Touch(new(coord.X, coord.Y - 1, coord.Z));
-        Touch(new(coord.X, coord.Y + 1, coord.Z));
-        Touch(new(coord.X, coord.Y, coord.Z - 1));
-        Touch(new(coord.X, coord.Y, coord.Z + 1));
+        TouchNeighbors(coord);
         return true;
     }
 
@@ -77,7 +72,7 @@ public sealed class ChunkManager
         chunks.Add(coord, chunk);
         if (dirtyContent) TrackContent(coord);
         Touch(coord);
-        foreach (var offset in World.Neighbors) Touch(new(coord.X + offset.X, coord.Y + offset.Y, coord.Z + offset.Z));
+        TouchNeighbors(coord);
     }
     internal void RecordDeletion(ChunkCoord coord) { RequireValid(coord); TrackContent(coord); }
     internal bool Evict(ChunkCoord coord)
@@ -85,7 +80,7 @@ public sealed class ChunkManager
         if (!chunks.TryGetValue(coord, out var chunk)) return false;
         if (chunk.IsDirty || dirty.Contains(coord)) throw new InvalidOperationException("Cannot evict unsaved content.");
         chunks.Remove(coord); contentRevisions.Remove(coord); chunk.Lifecycle.Retire(); OnChunkRemoved?.Invoke(coord);
-        foreach (var offset in World.Neighbors) Touch(new(coord.X + offset.X, coord.Y + offset.Y, coord.Z + offset.Z));
+        TouchNeighbors(coord);
         return true;
     }
 
@@ -131,13 +126,20 @@ public sealed class ChunkManager
     {
         var coord = ChunkCoord.FromWorld(world);
         var local = ChunkCoord.ToLocal(world);
-        Touch(coord);
-        if (local.X == 0) Touch(new(coord.X - 1, coord.Y, coord.Z));
-        if (local.X == ChunkCoord.Size - 1) Touch(new(coord.X + 1, coord.Y, coord.Z));
-        if (local.Y == 0) Touch(new(coord.X, coord.Y - 1, coord.Z));
-        if (local.Y == ChunkCoord.Size - 1) Touch(new(coord.X, coord.Y + 1, coord.Z));
-        if (local.Z == 0) Touch(new(coord.X, coord.Y, coord.Z - 1));
-        if (local.Z == ChunkCoord.Size - 1) Touch(new(coord.X, coord.Y, coord.Z + 1));
+        // Corner shading reads diagonal cells, so an edge or corner edit also reaches diagonal chunks.
+        const int last = ChunkCoord.Size - 1;
+        for (int x = local.X == 0 ? -1 : 0; x <= (local.X == last ? 1 : 0); x++)
+        for (int y = local.Y == 0 ? -1 : 0; y <= (local.Y == last ? 1 : 0); y++)
+        for (int z = local.Z == 0 ? -1 : 0; z <= (local.Z == last ? 1 : 0); z++)
+            Touch(new(coord.X + x, coord.Y + y, coord.Z + z));
+    }
+
+    void TouchNeighbors(ChunkCoord coord)
+    {
+        for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+        for (int z = -1; z <= 1; z++)
+            if (x != 0 || y != 0 || z != 0) Touch(new(coord.X + x, coord.Y + y, coord.Z + z));
     }
 
     void TrackContent(ChunkCoord coord)

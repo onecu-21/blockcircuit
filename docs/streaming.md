@@ -1,16 +1,20 @@
 # Phase 04 청크 스트리밍
 
-C# / .NET 10, Raylib-cs / OpenGL을 유지한다. 기존 [저장 형식](storage.md)의 v4 청크 파일을 재사용하고, 월드 전체를 한 번에 메모리에 올리는 경로와 플레이어 주변만 유지하는 경로를 구분한다. 낙하 블록은 [falling-blocks.md](falling-blocks.md)를 따른다.
+C# / .NET 10을 유지한다. 기존 [저장 형식](storage.md)의 v4 청크 파일을 재사용하고, 월드 전체를 한 번에 메모리에 올리는 경로와 플레이어 주변만 유지하는 경로를 구분한다. 낙하 블록은 [falling-blocks.md](falling-blocks.md)를 따른다.
 
 ## 좌표와 생성
 
 World.CreateStreaming(seed, registries)는 스트리밍 월드를 만들고 WorldStreamer가 필요한 열을 불러온다. ColumnCoord는 X/Z 청크 좌표이며 한 열의 기본 생성 범위는 Y=0–63, 즉 16³ 청크 네 개다. 새 블록 설치 범위는 Y=0–255다.
 
-StreamingTerrainGenerator.Version은 2다. Generate(seed, coord, cancellationToken)는 독립적인 Block[4096]을 반환하며 World·입력·GPU에 접근하지 않는다. 노이즈는 전역 좌표와 시드로 계산한다. 나무는 경계를 넘어 닿을 수 있는 이웃 뿌리도 평가하고 전역 우선순위와 줄기 우선 규칙을 적용하므로 청크 생성 순서가 수관을 바꾸지 않는다. GetBlock과 SurfaceHeight는 같은 전역 필드의 좌표 조회다. 스폰 근처는 높이 9의 평지다.
+StreamingTerrainGenerator.Version은 3이다. Generate(seed, coord, cancellationToken)는 독립적인 Block[4096]을 반환하며 World·입력·GPU에 접근하지 않는다. 노이즈는 전역 좌표와 시드로 계산한다. 나무는 경계를 넘어 닿을 수 있는 이웃 뿌리도 평가하고 전역 우선순위와 줄기 우선 규칙을 적용하므로 청크 생성 순서가 수관을 바꾸지 않는다. GetBlock과 SurfaceHeight는 같은 전역 필드의 좌표 조회다. 
+
+버전 3은 해수면 21, 스폰 평지 높이 24이며 평지에서 주변 지형까지 48블록에 걸쳐 이어진다. 넓은 기후 필드로 숲·평원·사막을 나누고 산은 일부 구역에만 만든다. 광석은 4³ 칸 안에 머무는 작은 광맥이다. 해수면 아래의 빈 칸은 정지한 물로 채우고, 호수 바닥 아래에는 동굴을 두껍게 띄운다.
+
+버전 2로 만든 월드는 GenerationVersion 2를 저장하고 있어 새 영역도 계속 버전 2로 생성한다. 버전 2의 출력은 해시 검사로 고정한다. 버전 2의 스폰 근처는 높이 9의 평지다.
 
 저장 Cell은 signed int이며 청크 원점이 int에 들어오는 범위만 허용한다. 플레이어와 낙하 블록은 float 좌표의 정밀도를 고려해 현재 X/Z 약 ±1,000,000블록 범위에서 동작한다. 저장 좌표 범위가 모든 좌표에서 같은 렌더링 정밀도를 보장한다는 뜻은 아니다.
 
-기존 유한 월드는 현재 청크의 블록과 편집을 보존한 채 스트리밍을 켤 수 있다. 이미 알려진 열은 재생성하지 않는다. 새 영역에는 v2 생성기를 적용하므로 과거 생성기의 가장자리와 새 영역 사이에는 절벽이나 높이 차이가 생길 수 있다. 구형 월드 전체를 새 지형으로 덮어쓰는 마이그레이션은 하지 않는다.
+기존 유한 월드는 현재 청크의 블록과 편집을 보존한 채 스트리밍을 켤 수 있다. 이미 알려진 열은 재생성하지 않는다. 새 영역에는 저장된 GenerationVersion(구형은 2)의 생성기를 적용하므로 과거 생성기의 가장자리와 새 영역 사이에는 절벽이나 높이 차이가 생길 수 있다. 구형 월드 전체를 새 지형으로 덮어쓰는 마이그레이션은 하지 않는다.
 
 ## 소유권과 작업 흐름
 
@@ -32,6 +36,12 @@ StreamingOptions는 MaxLoadJobs, MaxIntegrationsPerFrame, MaxUnloadsPerFrame, Ma
 ## CPU 메시와 GPU 자원
 
 ChunkMesher.Capture(world, coord)는 소유 스레드에서 18³ 블록 halo, 램프 전원과 회로 위치를 복사한다. ChunkMeshSnapshot의 배열은 외부에 노출하지 않으며 메타데이터는 동결된 BlockRegistry를 공유한다. Build(snapshot, greedy, cancellationToken)는 이 스냅샷만 읽어 CPU 메시를 만든다. 기존 Build(world, coord)도 동기 검증 경로로 남아 있다.
+
+### 구석 그림자
+
+불투명 면의 각 꼭짓점은 면 앞쪽의 옆 두 칸과 대각선 한 칸을 보고 밝기를 정해 정점 알파(128/175/215/255)에 담는다. 유리·발광 면은 적용하지 않고, 유리·전선·레버는 그림자를 만들지 않는다. 네 꼭짓점의 값이 같은 면만 병합한다. 어두운 쪽 대각선을 피해 삼각형을 나눈다.
+
+대각선 칸을 읽으므로 청크 가장자리·모서리 편집은 대각선 청크의 메시도 무효화하고, 청크의 설치·제거·언로드는 이웃 26개를 무효화한다. 저장 대상은 늘지 않는다.
 
 ChunkMeshScheduler.Request는 청크 객체·메시 리비전·수명주기 작업 토큰을 함께 보관한다. CancelObsolete와 TryTakeCompleted는 편집, 이웃 경계 변경, 월드 교체, 언로드와 청크 재생성으로 오래된 결과를 거부한다. 취소한 worker도 완료·예외를 관찰할 때까지 예산에 포함한다.
 

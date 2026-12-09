@@ -23,7 +23,7 @@ public static class WorldLibraryTests
             var second=library.Create("My World",701,false);
             Check(first.Entry.Id!=second.Entry.Id&&library.GetSavePath(first.Entry)!=library.GetSavePath(second.Entry),
                 "duplicate world names and seeds still receive independent saved-world folders");
-            Check(first.World.Seed==701&&first.World.IsStreaming&&first.World.TerrainVersion==2&&first.World.Items is not null,
+            Check(first.World.Seed==701&&first.World.IsStreaming&&first.World.TerrainVersion==3&&first.World.Items is not null,
                 "a new natural world has its own seed, streaming generator and real slot inventory");
             Check(library.List().Count==2&&library.List().All(e=>e.CanPlay&&e.Name=="My World"),
                 "created named worlds are listed without silently entering either world");

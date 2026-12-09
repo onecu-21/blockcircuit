@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["blockcircuit:red_wool", "blockcircuit:glass"],
+  "result": { "id": "ruby:ruby", "count": 4 }
+}

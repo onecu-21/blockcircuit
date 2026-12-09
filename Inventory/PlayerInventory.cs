@@ -78,6 +78,18 @@ public sealed class PlayerInventory
         }
         return Withdraw(id,destination);
     }
+    /// <summary>Creative picking: puts a full stack in a hotbar slot without losing what was there.</summary>
+    public bool Grant(ContentId id,int destination)
+    {
+        if((uint)destination>=9||!IsKnown(id))return false;
+        if(AssignHotbar(id,destination))return true;
+        if(slots[destination] is {} old){
+            int free=System.Array.FindIndex(slots,s=>s is null);
+            if(free>=0)slots[free]=old;
+            else reserve[old.Id.ToString()]=checked(reserve.GetValueOrDefault(old.Id.ToString())+old.Count);
+        }
+        slots[destination]=new(id,Limit(id));Notify();return true;
+    }
     public bool TryAdd(ItemStack stack)
     {
         if(stack.Count<=0||!IsKnown(stack.Id))return false;

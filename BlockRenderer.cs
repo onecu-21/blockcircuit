@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Diagnostics;
-using Raylib_cs;
+using BlockCircuit.Graphics;
 
 namespace BlockCircuit;
 
@@ -8,12 +8,10 @@ namespace BlockCircuit;
 public sealed class BlockRenderer : IDisposable
 {
     const int Tile = 16, Columns = 32, AtlasSize = Tile * Columns;
-    readonly Texture2D atlas;
-    readonly Shader shader;
-    readonly int viewPositionLocation, fogRangeLocation;
+    readonly Texture2D atlas, cracks;
     public static Color HorizonColor => new(171, 201, 214, 255);
     public static Vector3 SunDirection { get; } = Vector3.Normalize(new(-.45f, .82f, .30f));
-    Material material;
+    ChunkMaterial material;
     readonly Dictionary<ChunkCoord, CachedChunk> cache = [];
     readonly ChunkMeshScheduler backgroundMeshes = new(2);
     readonly int renderThread = Environment.CurrentManagedThreadId;
@@ -59,83 +57,12 @@ public sealed class BlockRenderer : IDisposable
     }
 
     // Tile coordinates occupy R/G as raw bytes, and face lighting occupies B.
-    // Repeating the pixel tile in the fragment shader keeps a merged quad's
-    // texture at one tile per block, without sampling a neighboring atlas tile.
-    const string VertexShader = """
-        #version 330
-        in vec3 vertexPosition;
-        in vec2 vertexTexCoord;
-        in vec4 vertexColor;
-        uniform mat4 mvp;
-        out vec2 voxelUV;
-        out vec3 worldPosition;
-        flat out vec3 tileAndShade;
-        void main()
-        {
-            voxelUV = vertexTexCoord;
-            // Chunk vertices are already in world space and DrawMesh uses identity.
-            worldPosition = vertexPosition;
-            tileAndShade = vertexColor.rgb;
-            gl_Position = mvp * vec4(vertexPosition, 1.0);
-        }
-        """;
-    const string FragmentShader = """
-        #version 330
-        in vec2 voxelUV;
-        in vec3 worldPosition;
-        flat in vec3 tileAndShade;
-        uniform sampler2D texture0;
-        uniform vec3 viewPosition;
-        uniform vec2 fogRange;
-        out vec4 finalColor;
-        void main()
-        {
-            vec2 tile = floor(tileAndShade.rg * 255.0 + 0.5);
-            vec2 uv = (tile * 16.0 + 0.01 + fract(voxelUV) * 15.98) / 512.0;
-            vec4 texel = texture(texture0, uv);
-            if (texel.a < 0.01) discard;
 
-            // Flat normals from world-space derivatives need no extra vertex buffer.
-            // Evaluate derivatives outside conditional branches for defined GLSL behavior.
-            vec3 normal = normalize(cross(dFdx(worldPosition), dFdy(worldPosition)));
-            if (!gl_FrontFacing) normal = -normal;
-            vec3 sunlight = normalize(vec3(-0.45, 0.82, 0.30));
-            float diffuse = max(dot(normal, sunlight), 0.0);
-            float sky = normal.y * 0.5 + 0.5;
-            vec3 ambient = mix(vec3(0.31, 0.34, 0.42), vec3(0.58, 0.65, 0.72), sky);
-            vec3 illumination = ambient + vec3(1.0, 0.90, 0.72) * diffuse * 0.53;
-
-            // Stable block IDs: only existing emissive materials bypass face lighting.
-            float materialId = floor((tile.y * 32.0 + tile.x) / 4.0);
-            float variant = mod(tile.y * 32.0 + tile.x, 4.0);
-            bool emissive = (materialId == 8.0 && variant == 3.0) ||
-                materialId == 108.0 || materialId == 109.0 || materialId == 113.0;
-            vec3 cell = floor(worldPosition - normal * 0.001);
-            float grain = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-            vec3 lit = texel.rgb * illumination * (0.985 + 0.03 * grain);
-            if (emissive) lit = texel.rgb * 1.08;
-
-            if (texel.a < 0.99)
-            {
-                vec3 viewDirection = normalize(viewPosition - worldPosition);
-                vec3 halfDirection = normalize(sunlight + viewDirection);
-                float highlight = pow(max(dot(normal, halfDirection), 0.0), 48.0);
-                lit += vec3(1.0, 0.95, 0.84) * highlight * 0.24;
-            }
-
-            // Smooth atmospheric perspective matches DrawSky's horizon color.
-            float haze = smoothstep(fogRange.x, fogRange.y, length(viewPosition - worldPosition));
-            vec3 horizon = vec3(171.0, 201.0, 214.0) / 255.0;
-            finalColor = vec4(mix(clamp(lit, 0.0, 1.0), horizon, haze), texel.a);
-        }
-        """;
-
-    public unsafe BlockRenderer()
+    public BlockRenderer(BlockRegistry? blocks = null)
     {
-        var image = Raylib.GenImageColor(AtlasSize, AtlasSize, Color.Blank);
-        try
+        var image = Gfx.GenImageColor(AtlasSize, AtlasSize, Color.Blank);
         {
-            var pixels = (Color*)image.Data;
+            var pixels = image.Pixels;
             for (int id = 0; id < 256; id++)
             {
                 var block = (Block)id;
@@ -151,32 +78,11 @@ public sealed class BlockRenderer : IDisposable
                         pixels[(top + y) * AtlasSize + left + x] = Pixel(info, name, variant, x, y);
                 }
             }
-            atlas = Raylib.LoadTextureFromImage(image);
-            Raylib.SetTextureFilter(atlas, TextureFilter.Point);
-            Raylib.SetTextureWrap(atlas, TextureWrap.Clamp);
+            if (blocks is not null) PaintModTextures(blocks, pixels);
+            atlas = Gfx.LoadTextureFromImage(image);
         }
-        finally { Raylib.UnloadImage(image); }
-
-        try
-        {
-            shader = Raylib.LoadShaderFromMemory(VertexShader, FragmentShader);
-            if (!Raylib.IsShaderReady(shader) || shader.Id == Rlgl.GetShaderIdDefault())
-                throw new InvalidOperationException("Could not load the chunk atlas shader (OpenGL 3.3 required).");
-            viewPositionLocation = Raylib.GetShaderLocation(shader, "viewPosition");
-            fogRangeLocation = Raylib.GetShaderLocation(shader, "fogRange");
-            if (viewPositionLocation < 0 || fogRangeLocation < 0)
-                throw new InvalidOperationException("Chunk lighting shader uniforms were not linked.");
-            material = Raylib.LoadMaterialDefault();
-            material.Shader = shader;
-            Raylib.SetMaterialTexture(ref material, MaterialMapIndex.Albedo, atlas);
-        }
-        catch
-        {
-            if (shader.Id != 0 && shader.Id != Rlgl.GetShaderIdDefault()) Raylib.UnloadShader(shader);
-            if (material.Maps != null) Raylib.MemFree(material.Maps);
-            Raylib.UnloadTexture(atlas);
-            throw;
-        }
+        cracks = CreateCracks();
+        material = new ChunkMaterial { Atlas = atlas };
     }
 
     public void DrawWorld(World world, Camera3D camera, float aspect)
@@ -275,24 +181,24 @@ public sealed class BlockRenderer : IDisposable
 
         // DrawMesh submits directly to GL. Flush any earlier immediate-mode
         // geometry first so its ordering and depth state stay intact.
-        Rlgl.DrawRenderBatchActive();
+        Imm.DrawRenderBatchActive();
         foreach (var cached in visible) cached.Opaque.Draw(material);
-        Rlgl.SetTexture(0);
+        Imm.SetTexture(0);
         foreach (var cached in visible)
         foreach (var cell in cached.Circuits)
             DrawCircuit(world, cell, world.Get(cell));
 
         if (transparent.Count > 0)
         {
-            Rlgl.DrawRenderBatchActive();
+            Imm.DrawRenderBatchActive();
             transparent.Sort(static (a,b) => b.Distance.CompareTo(a.Distance));
-            Rlgl.DisableDepthMask();
+            Imm.DisableDepthMask();
             try
             {
-                foreach (var item in transparent) item.Chunk.Transparent.Draw(material);
-                Rlgl.DrawRenderBatchActive();
+                foreach (var item in transparent) item.Chunk.Transparent.Draw(material, writeDepth: false);
+                Imm.DrawRenderBatchActive();
             }
-            finally { Rlgl.EnableDepthMask(); }
+            finally { Imm.EnableDepthMask(); }
         }
     }
 
@@ -300,7 +206,7 @@ public sealed class BlockRenderer : IDisposable
     {
         if (Environment.CurrentManagedThreadId != renderThread) throw new InvalidOperationException("GPU resources belong to the render thread.");
     }
-    static readonly Vector3[][] FallingFaces =
+    internal static readonly Vector3[][] CubeFaces =
     [
         [new(1,0,1),new(1,0,0),new(1,1,0),new(1,1,1)],
         [new(0,0,0),new(0,0,1),new(0,1,1),new(0,1,0)],
@@ -313,30 +219,87 @@ public sealed class BlockRenderer : IDisposable
     {
         RequireRenderThread(); ObjectDisposedException.ThrowIf(disposed, this);
         if (world.FallingBlocks.Active.Count == 0) return;
-        Rlgl.SetTexture(atlas.Id);
+        Imm.SetTexture(atlas.Id);
         foreach (var falling in world.FallingBlocks.Active)
         {
             var position = Vector3.Lerp(falling.PreviousPosition, falling.Position, Math.Clamp(alpha, 0, 1));
             if (Vector3.DistanceSquared(position, camera.Position) > drawDistance * drawDistance) continue;
             Block texture = world.Registries.Blocks.GetInfo(falling.Block).TextureBlock;
-            var origin = position - new Vector3(.5f, 0, .5f);
-            Rlgl.Begin((int)DrawMode.Quads);
-            for (int face = 0; face < 6; face++)
-            {
-                int tile = (int)texture * 4 + (face == 2 ? 1 : face == 3 ? 2 : 0);
-                float u0 = (tile % Columns * Tile + .5f) / AtlasSize, v0 = (tile / Columns * Tile + .5f) / AtlasSize;
-                float u1 = (tile % Columns * Tile + Tile - .5f) / AtlasSize, v1 = (tile / Columns * Tile + Tile - .5f) / AtlasSize;
-                byte light = face == 2 ? (byte)255 : face == 3 ? (byte)150 : (byte)215;
-                Rlgl.Color4ub(light, light, light, 255);
-                for (int corner = 0; corner < 4; corner++)
-                {
-                    Rlgl.TexCoord2f(corner is 0 or 3 ? u0 : u1, corner < 2 ? v1 : v0);
-                    var vertex = origin + FallingFaces[face][corner]; Rlgl.Vertex3f(vertex.X, vertex.Y, vertex.Z);
-                }
-            }
-            Rlgl.End();
+            EmitCube(position - new Vector3(.5f, 0, .5f), texture);
         }
-        Rlgl.SetTexture(0);
+        Imm.SetTexture(0);
+    }
+
+    static void EmitCube(Vector3 origin, Block texture)
+    {
+        Imm.Begin((int)DrawMode.Quads);
+        for (int face = 0; face < 6; face++)
+        {
+            int tile = (int)texture * 4 + (face == 2 ? 1 : face == 3 ? 2 : 0);
+            float u0 = (tile % Columns * Tile + .5f) / AtlasSize, v0 = (tile / Columns * Tile + .5f) / AtlasSize;
+            float u1 = (tile % Columns * Tile + Tile - .5f) / AtlasSize, v1 = (tile / Columns * Tile + Tile - .5f) / AtlasSize;
+            byte light = face == 2 ? (byte)255 : face == 3 ? (byte)150 : face < 2 ? (byte)180 : (byte)215;
+            Imm.Color4ub(light, light, light, 255);
+            for (int corner = 0; corner < 4; corner++)
+            {
+                Imm.TexCoord2f(corner is 0 or 3 ? u0 : u1, corner < 2 ? v1 : v0);
+                var vertex = origin + CubeFaces[face][corner]; Imm.Vertex3f(vertex.X, vertex.Y, vertex.Z);
+            }
+        }
+        Imm.End();
+    }
+
+    /// <summary>A unit cube centred on the current matrix, for the first-person held block.</summary>
+    public void DrawHeldCube(Block texture)
+    {
+        Imm.SetTexture(atlas.Id);
+        EmitCube(new(-.5f, -.5f, -.5f), texture);
+        Imm.SetTexture(0);
+    }
+
+    /// <summary>Draws the mining crack stage over every face of a block.</summary>
+    public void DrawCracks(Cell cell, float progress)
+    {
+        int stage = Math.Clamp((int)(progress * CrackStages), 0, CrackStages - 1);
+        var origin = new Vector3(cell.X, cell.Y, cell.Z) - new Vector3(.002f);
+        float u0 = stage / (float)CrackStages, u1 = (stage + 1) / (float)CrackStages;
+        Imm.SetTexture(cracks.Id);
+        Imm.Begin((int)DrawMode.Quads);
+        Imm.Color4ub(255, 255, 255, 255);
+        foreach (var face in CubeFaces)
+        for (int corner = 0; corner < 4; corner++)
+        {
+            Imm.TexCoord2f(corner is 0 or 3 ? u0 : u1, corner < 2 ? 1 : 0);
+            var vertex = origin + face[corner] * 1.004f;
+            Imm.Vertex3f(vertex.X, vertex.Y, vertex.Z);
+        }
+        Imm.End();
+        Imm.SetTexture(0);
+    }
+
+    const int CrackStages = 10;
+    static Texture2D CreateCracks()
+    {
+        var image = Gfx.GenImageColor(Tile * CrackStages, Tile, Color.Blank);
+        {
+            var pixels = image.Pixels;
+            // Jagged branches grow from the centre; each stage reveals more of the same walk.
+            (int X, int Y, int DX, int DY)[] tips = [(7, 7, 1, 0), (7, 7, -1, 1), (8, 8, 0, 1), (8, 7, 1, -1), (7, 8, -1, -1)];
+            var path = new List<(int X, int Y)>();
+            for (int step = 0; step < 60; step++)
+            {
+                var (x, y, dx, dy) = tips[step % tips.Length];
+                path.Add((x, y));
+                int turn = Hash(step, step % tips.Length, 91) % 4;
+                x += turn == 0 && dx != 0 ? 0 : dx != 0 ? dx : turn - 1 is var side && side < 2 ? side : 0;
+                y += turn == 1 && dy != 0 ? 0 : dy != 0 ? dy : turn - 1 is var drift && drift < 2 ? drift : 0;
+                tips[step % tips.Length] = (Math.Clamp(x, 0, Tile - 1), Math.Clamp(y, 0, Tile - 1), dx, dy);
+            }
+            for (int stage = 0; stage < CrackStages; stage++)
+            foreach (var (x, y) in path.Take((stage + 1) * path.Count / CrackStages))
+                pixels[y * Tile * CrackStages + stage * Tile + x] = new Color(18, 14, 12, 175);
+            return Gfx.LoadTextureFromImage(image);
+        }
     }
 
     /// <summary>Draw before BeginMode3D so voxel geometry naturally covers the sky and sun.</summary>
@@ -359,25 +322,23 @@ public sealed class BlockRenderer : IDisposable
         for (int y = 0; y < height; y += band)
         {
             int bottom = Math.Min(height, y + band);
-            Raylib.DrawRectangleGradientV(0, y, width, bottom - y, SkyAt(y), SkyAt(bottom));
+            Gfx.DrawRectangleGradientV(0, y, width, bottom - y, SkyAt(y), SkyAt(bottom));
         }
 
         if (Vector3.Dot(forward, SunDirection) <= .02f) return;
-        var sun = Raylib.GetWorldToScreen(camera.Position + SunDirection * 1000f, camera);
+        var sun = Gfx.GetWorldToScreen(camera.Position + SunDirection * 1000f, camera);
         float radius = height * .009f / tangent;
         if (sun.X < -radius * 6 || sun.X > width + radius * 6 ||
             sun.Y < -radius * 6 || sun.Y > height + radius * 6) return;
-        Raylib.DrawCircleGradient((int)sun.X, (int)sun.Y, radius * 5,
+        Gfx.DrawCircleGradient((int)sun.X, (int)sun.Y, radius * 5,
             new Color(255, 224, 155, 65), new Color(255, 224, 155, 0));
-        Raylib.DrawCircleV(sun, radius, new Color(255, 242, 204, 255));
+        Gfx.DrawCircleV(sun, radius, new Color(255, 242, 204, 255));
     }
 
-    unsafe void UpdateAtmosphere(Camera3D camera)
+    void UpdateAtmosphere(Camera3D camera)
     {
-        var eye = camera.Position;
-        var fog = new Vector2(drawDistance * .34f, drawDistance * .94f);
-        Raylib.SetShaderValue(shader, viewPositionLocation, &eye, ShaderUniformDataType.Vec3);
-        Raylib.SetShaderValue(shader, fogRangeLocation, &fog, ShaderUniformDataType.Vec2);
+        material.ViewPosition = camera.Position;
+        material.FogRange = new Vector2(drawDistance * .34f, drawDistance * .94f);
     }
 
     void Update(ChunkMesh mesh, CpuMeshData data)
@@ -417,23 +378,23 @@ public sealed class BlockRenderer : IDisposable
         {
             var color = on ? new Color(255,75,39,255) : new Color(113,32,32,255);
             center.Y = cell.Y+.025f;
-            Raylib.DrawCube(center,.25f,.045f,.25f,color);
+            Gfx.DrawCube(center,.25f,.045f,.25f,color);
             foreach (var offset in World.Neighbors)
             {
                 if (offset.Y!=0 || world.Get(cell+offset) is not (Block.Wire or Block.Lever or Block.Lamp)) continue;
-                Raylib.DrawCube(center+new Vector3(offset.X*.30f,0,offset.Z*.30f),
+                Gfx.DrawCube(center+new Vector3(offset.X*.30f,0,offset.Z*.30f),
                     offset.X!=0?.6f:.10f,.04f,offset.Z!=0?.6f:.10f,color);
             }
-            if (on) Raylib.DrawCube(center+new Vector3(0,.025f,0),.09f,.008f,.09f,new Color(255,191,78,255));
+            if (on) Gfx.DrawCube(center+new Vector3(0,.025f,0),.09f,.008f,.09f,new Color(255,191,78,255));
         }
         else
         {
             var baseCenter = new Vector3(cell.X+.5f,cell.Y+.095f,cell.Z+.5f);
-            Raylib.DrawCube(baseCenter,.5f,.19f,.5f,new Color(90,98,109,255));
-            Raylib.DrawCubeWires(baseCenter,.502f,.192f,.502f,new Color(48,57,70,255));
+            Gfx.DrawCube(baseCenter,.5f,.19f,.5f,new Color(90,98,109,255));
+            Gfx.DrawCubeWires(baseCenter,.502f,.192f,.502f,new Color(48,57,70,255));
             var end = new Vector3(cell.X+(on?.74f:.26f),cell.Y+.65f,cell.Z+.5f);
-            Raylib.DrawCylinderEx(new(cell.X+.5f,cell.Y+.16f,cell.Z+.5f),end,.057f,.064f,7,new Color(160,116,68,255));
-            Raylib.DrawCube(end,.14f,.16f,.14f,on?new Color(105,236,161,255):new Color(214,205,179,255));
+            Gfx.DrawCylinderEx(new(cell.X+.5f,cell.Y+.16f,cell.Z+.5f),end,.057f,.064f,7,new Color(160,116,68,255));
+            Gfx.DrawCube(end,.14f,.16f,.14f,on?new Color(105,236,161,255):new Color(214,205,179,255));
         }
     }
 
@@ -444,11 +405,30 @@ public sealed class BlockRenderer : IDisposable
         int tile = (int)info.TextureBlock * 4;
         var source = new Rectangle(tile%Columns*Tile,tile/Columns*Tile,Tile,Tile);
         // A subtle offset gives each textured tile a readable physical edge at small sizes.
-        Raylib.DrawRectangle(x+2,y+2,size,size,new Color(0,0,0,95));
+        Gfx.DrawRectangle(x+2,y+2,size,size,new Color(0,0,0,95));
         if (info.Pattern == BlockPattern.Glass)
-            Raylib.DrawRectangle(x,y,size,size,new Color(80,107,121,255));
-        Raylib.DrawTexturePro(atlas,source,new Rectangle(x,y,size,size),Vector2.Zero,0,Color.White);
-        Raylib.DrawRectangleLines(x,y,size,size,new Color(255,255,255,38));
+            Gfx.DrawRectangle(x,y,size,size,new Color(80,107,121,255));
+        Gfx.DrawTexturePro(atlas,source,new Rectangle(x,y,size,size),Vector2.Zero,0,Color.White);
+        Gfx.DrawRectangleLines(x,y,size,size,new Color(255,255,255,38));
+    }
+
+    static void PaintModTextures(BlockRegistry blocks, Color[] pixels)
+    {
+        for (int id = BlockCatalog.Count; id < Math.Min(blocks.Count, 256); id++)
+        {
+            if (blocks.GetInfo((Block)id).Texture is not { } png) continue;
+            var source = Gfx.LoadImageFromMemory(png);
+            bool usable = source is { Width: Tile, Height: Tile };
+            for (int variant = 0; variant < 4; variant++)
+            {
+                int tile = id * 4 + variant, left = tile % Columns * Tile, top = tile / Columns * Tile;
+                for (int y = 0; y < Tile; y++)
+                for (int x = 0; x < Tile; x++)
+                    // A wrong-sized or broken image shows as a magenta checker.
+                    pixels[(top + y) * AtlasSize + left + x] = usable ? Gfx.GetImageColor(source!, x, y)
+                        : ((x / 8 + y / 8) & 1) == 0 ? Color.Magenta : Color.Black;
+            }
+        }
     }
 
     static Color Rgb(uint color) => new((byte)(color>>16),(byte)(color>>8),(byte)color,(byte)255);
@@ -544,6 +524,8 @@ public sealed class BlockRenderer : IDisposable
                 if (x%8==0 || y%8==0) c=Shade(tint,.59f);
                 else if (x%8==1 || y%8==1) c=Shade(tint,1.16f);
                 break;
+            case BlockPattern.Water:
+                return Shade(tint,.92f+patches*.12f+(hash%7)*.008f,(byte)185);
             case BlockPattern.Glass:
                 c=Mix(tint,Color.White,.15f);
                 c.A=(byte)(x is 0 or 15 || y is 0 or 15 ? 215 : 30);
@@ -712,19 +694,14 @@ public sealed class BlockRenderer : IDisposable
         return c;
     }
 
-    public unsafe void Dispose()
+    public void Dispose()
     {
         if (disposed) return;
         RequireRenderThread();
         ClearCache();
         backgroundMeshes.Dispose();
-        // UnloadMaterial also owns its texture/shader in native raylib. The
-        // atlas is shared with UI icons, so free only the maps here and release
-        // each shared GPU resource exactly once below.
-        if (material.Maps != null) Raylib.MemFree(material.Maps);
-        material = default;
-        Raylib.UnloadShader(shader);
-        Raylib.UnloadTexture(atlas);
+        Gfx.UnloadTexture(atlas);
+        Gfx.UnloadTexture(cracks);
         disposed=true;
     }
 }

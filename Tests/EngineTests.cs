@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 
 namespace BlockCircuit;
 
-/// <summary>Headless engine checks. No window, GL context, or Raylib native calls required.</summary>
+/// <summary>Headless engine checks. No window or graphics device required.</summary>
 static class EngineTests
 {
     public static void Run()
@@ -61,10 +61,16 @@ static class EngineTests
             boundariesCorrect &= expected.SetEquals(Changed(before, manager));
         }
         Check(boundariesCorrect, "all six boundary edits invalidate their existing neighboring chunk");
+        // Diagonal neighbors of the (0,0,0) corner, plus one on the far side that must stay clean.
+        ChunkCoord[] diagonals = [new(-1, -1, 0), new(-1, 0, -1), new(0, -1, -1), new(-1, -1, -1)];
+        foreach (var diagonal in diagonals) manager.Set(diagonal.Origin + new Cell(8, 8, 8), Block.Stone);
+        manager.Set(new(24, 24, 8), Block.Stone);
         before = Revisions(manager);
         manager.Set(new(0, 0, 0), Block.Stone);
-        Check(new HashSet<ChunkCoord> { center, new(-1, 0, 0), new(0, -1, 0), new(0, 0, -1) }.SetEquals(Changed(before, manager)),
-            "corner edits invalidate the three face neighbors without diagonal chunks");
+        Check(new HashSet<ChunkCoord>([center, new(-1, 0, 0), new(0, -1, 0), new(0, 0, -1), .. diagonals]).SetEquals(Changed(before, manager)),
+            "corner edits invalidate the face and diagonal chunks that shade against that corner");
+        foreach (var diagonal in diagonals) manager.Remove(diagonal);
+        manager.Remove(new(1, 1, 0));
         before = Revisions(manager);
         manager.Set(new(0, 0, 0), Block.Stone);
         Check(!Changed(before, manager).Any(), "no-op boundary writes do not dirty any neighboring chunk");
@@ -202,14 +208,47 @@ static class EngineTests
             fuzz.Set(new(random.Next(0, 33), random.Next(0, 24), random.Next(0, 33)), types[random.Next(types.Length)]);
         check(fuzz.Chunks.Chunks.Keys.All(c => ValidateMesh(fuzz, c, ChunkMesher.Build(fuzz, c))),
             "seeded mixed-block scenes match an independent exposed-face oracle in every chunk");
+        var step = new World(false);
+        step.Set(new(5, 4, 5), Block.Stone);
+        step.Set(new(6, 5, 5), Block.Stone);
+        var shades = UnitFaces(ChunkMesher.Build(step, coord)).Single(f => f.Cell == new Cell(5, 4, 5) && f.Face == 2).Shades;
+        // Corner order on a top face: bit 0 is +X, bit 1 is +Z.
+        check(shades == (255u | 215u << 8 | 255u << 16 | 215u << 24),
+            "a neighboring step darkens only the two top-face corners that touch it");
+
         var empty = ChunkMesher.Build(new World(false), coord);
         check(empty.QuadCount == 0 && empty.Opaque.VertexCount == 0 && empty.Transparent.VertexCount == 0 && empty.Circuits.Length == 0,
             "absent chunks produce no geometry or circuits");
     }
 
     // Rasterize each emitted rectangle into oriented unit faces, independently of the mesher's mask algorithm.
-    // Tile coordinates and light are vertex attributes consumed by the atlas shader.
-    readonly record struct UnitFace(Cell Cell, int Face, byte TileX, byte TileY, byte Light, bool Transparent);
+    // Tile coordinates, light and corner shade are vertex attributes consumed by the atlas shader.
+    // Shades packs one byte per corner; bit 0/1 of the corner index is the high side of the face's first/second axis.
+    readonly record struct UnitFace(Cell Cell, int Face, byte TileX, byte TileY, byte Light, bool Transparent, uint Shades);
+
+    static (int First, int Second) FaceAxes(int face) => (face / 2) switch { 0 => (1, 2), 1 => (0, 2), _ => (0, 1) };
+
+    static uint ExpectedShades(World world, Cell cell, int face, bool flat)
+    {
+        if (flat) return uint.MaxValue;
+        var (first, second) = FaceAxes(face);
+        Cell Along(int axis, int sign) => new(axis == 0 ? sign : 0, axis == 1 ? sign : 0, axis == 2 ? sign : 0);
+        bool Occupied(Cell at)
+        {
+            Block block = world.Get(at);
+            return block is not (Block.Air or Block.Wire or Block.Lever) && BlockCatalog.Get(block).Pattern != BlockPattern.Glass;
+        }
+        uint result = 0;
+        for (int corner = 0; corner < 4; corner++)
+        {
+            Cell front = cell + World.Neighbors[face];
+            Cell a = Along(first, (corner & 1) != 0 ? 1 : -1), b = Along(second, (corner & 2) != 0 ? 1 : -1);
+            bool sideA = Occupied(front + a), sideB = Occupied(front + b), diagonal = Occupied(front + a + b);
+            uint shade = sideA && sideB ? 128u : ((sideA ? 1 : 0) + (sideB ? 1 : 0) + (diagonal ? 1 : 0)) switch { 0 => 255u, 1 => 215u, _ => 175u };
+            result |= shade << corner * 8;
+        }
+        return result;
+    }
 
     static HashSet<UnitFace> ExpectedFaces(World world, ChunkCoord coord)
     {
@@ -233,7 +272,8 @@ static class EngineTests
                 int tile = (int)block * 4 + variant;
                 byte light = (byte)(255 * (emissive ? .95f : directionalLight[face]));
                 bool transparent = BlockCatalog.Get(block).Pattern == BlockPattern.Glass;
-                result.Add(new(cell, face, (byte)(tile % 32), (byte)(tile / 32), light, transparent));
+                result.Add(new(cell, face, (byte)(tile % 32), (byte)(tile / 32), light, transparent,
+                    ExpectedShades(world, cell, face, emissive || transparent)));
             }
         }
         return result;
@@ -277,13 +317,12 @@ static class EngineTests
                     min = Vector3.Min(min, p); max = Vector3.Max(max, p);
                     if (p.X != MathF.Round(p.X) || p.Y != MathF.Round(p.Y) || p.Z != MathF.Round(p.Z))
                         throw new InvalidOperationException("Voxel quad vertices must be integer grid coordinates.");
-                    for (int channel = 0; channel < 4; channel++)
+                    for (int channel = 0; channel < 3; channel++)
                         if (source.Colors[vertex * 4 + channel] != source.Colors[i * 4 + channel])
                             throw new InvalidOperationException("A merged face crosses material or light boundaries.");
-                    if (source.Colors[vertex * 4 + 3] != 255 ||
-                        MathF.Abs(source.TexCoords[vertex * 2] - source.TexCoords[i * 2] - Vector3.Dot(p - a, uTangents[face])) > .001f ||
+                    if (MathF.Abs(source.TexCoords[vertex * 2] - source.TexCoords[i * 2] - Vector3.Dot(p - a, uTangents[face])) > .001f ||
                         MathF.Abs(source.TexCoords[vertex * 2 + 1] - source.TexCoords[i * 2 + 1] - Vector3.Dot(p - a, vTangents[face])) > .001f)
-                        throw new InvalidOperationException("Quad UV orientation, voxel tiling, or vertex alpha changed.");
+                        throw new InvalidOperationException("Quad UV orientation or voxel tiling changed.");
                     minU = Math.Min(minU, source.TexCoords[vertex * 2]); maxU = Math.Max(maxU, source.TexCoords[vertex * 2]);
                     minV = Math.Min(minV, source.TexCoords[vertex * 2 + 1]); maxV = Math.Max(maxV, source.TexCoords[vertex * 2 + 1]);
                 }
@@ -303,8 +342,24 @@ static class EngineTests
                 if (face / 2 == 0) { x0 -= face == 0 ? 1 : 0; x1 = x0 + 1; }
                 if (face / 2 == 1) { y0 -= face == 2 ? 1 : 0; y1 = y0 + 1; }
                 if (face / 2 == 2) { z0 -= face == 4 ? 1 : 0; z1 = z0 + 1; }
+                uint shades = 0;
+                var (first, second) = FaceAxes(face);
+                float Axis(Vector3 p, int axis) => axis == 0 ? p.X : axis == 1 ? p.Y : p.Z;
+                for (int vertex = i; vertex < i + 6; vertex++)
+                {
+                    byte shade = source.Colors[vertex * 4 + 3];
+                    if (area == 1)
+                    {
+                        int corner = (Axis(Point(vertex), first) > Axis(min, first) ? 1 : 0) +
+                            (Axis(Point(vertex), second) > Axis(min, second) ? 2 : 0);
+                        shades |= (uint)shade << corner * 8;
+                    }
+                    else if (shade != source.Colors[i * 4 + 3])
+                        throw new InvalidOperationException("A merged face stretches uneven corner shading.");
+                    else shades = shade * 0x01010101u;
+                }
                 for (int x = x0; x < x1; x++) for (int y = y0; y < y1; y++) for (int z = z0; z < z1; z++)
-                    if (!result.Add(new(new(x, y, z), face, source.Colors[i * 4], source.Colors[i * 4 + 1], source.Colors[i * 4 + 2], transparent)))
+                    if (!result.Add(new(new(x, y, z), face, source.Colors[i * 4], source.Colors[i * 4 + 1], source.Colors[i * 4 + 2], transparent, shades)))
                         throw new InvalidOperationException("Mesh contains duplicate unit faces.");
             }
         }

@@ -22,10 +22,10 @@ public sealed partial class World
         }
     }
     public void RunAsInventory(PlayerInventory inventory,Action action)=>RunAsInventory(inventory,()=>{action();return true;});
-    public static World CreateNetworkReplica(int seed,bool streaming,GameRegistries registries)
+    public static World CreateNetworkReplica(int seed,bool streaming,GameRegistries registries,GameMode mode=GameMode.Sandbox,int generationVersion=StreamingTerrainGenerator.Version)
     {
         var result=new World(false,seed,legacyTerrain:!streaming,registries:registries);
-        result.IsNetworkReplica=true;result.SetStreamingState(streaming,StreamingTerrainGenerator.Version);
+        result.IsNetworkReplica=true;result.SetStreamingState(streaming,generationVersion);result.Mode=mode;
         result.EnableSlotInventory();return result;
     }
     public void ApplyNetworkInventory(PlayerInventoryState state)

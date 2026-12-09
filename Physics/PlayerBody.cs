@@ -13,6 +13,20 @@ public sealed class PlayerBody
     bool flying;
     Vector3 horizontalVelocity;
     float jumpCooldown;
+    float flightLift;
+    float fallPeak;
+    int fallDamage;
+
+    /// <summary>True when the latest step was stopped by a wall.</summary>
+    public bool HitWall { get; private set; }
+
+    /// <summary>Damage from falls since the previous call: one point per block beyond three.</summary>
+    public int TakeFallDamage()
+    {
+        int damage = fallDamage;
+        fallDamage = 0;
+        return damage;
+    }
 
     /// <summary>Post-drag horizontal velocity in blocks/second.</summary>
     public Vector3 HorizontalVelocity => horizontalVelocity;
@@ -20,7 +34,7 @@ public sealed class PlayerBody
     public Vector3 Position
     {
         get => position;
-        set { CollisionSystem.RequireFinite(value, nameof(Position)); position = value; verticalVelocity = 0; horizontalVelocity = Vector3.Zero; jumpCooldown = 0; Grounded = false; }
+        set { CollisionSystem.RequireFinite(value, nameof(Position)); position = value; verticalVelocity = 0; horizontalVelocity = Vector3.Zero; jumpCooldown = 0; flightLift = 0; Grounded = false; fallPeak = value.Y; fallDamage = 0; }
     }
 
     public float VerticalVelocity
@@ -35,6 +49,8 @@ public sealed class PlayerBody
 
     public bool Grounded { get; private set; }
     public bool Crouching { get; private set; }
+    /// <summary>True while the feet are in water.</summary>
+    public bool Swimming { get; private set; }
     public float BodyHeight => Crouching ? CrouchHeight : CollisionSystem.BodyHeight;
     public float EyeHeight => Crouching ? 1.27f : 1.62f;
     public bool Flying
@@ -44,8 +60,9 @@ public sealed class PlayerBody
         {
             if (flying == value) return;
             flying = value;
-            verticalVelocity = 0;
-            horizontalVelocity = Vector3.Zero;
+            // Momentum carries across the switch: horizontal speed is kept, and vertical
+            // speed moves between flight lift and falling velocity.
+            (verticalVelocity, flightLift) = value ? (0f, verticalVelocity) : (flightLift, 0f);
             jumpCooldown = 0;
             Grounded = false;
         }
@@ -82,30 +99,38 @@ public sealed class PlayerBody
         double tickFraction = (double)dt / PhysicsProfile.TickSeconds;
         if (!jumpPressed) jumpCooldown = 0;
         else jumpCooldown = Math.Max(0, jumpCooldown - dt);
+        Swimming = !Flying && Wet(world);
         Grounded = !Flying && verticalVelocity <= 0 && CollisionSystem.HasSupport(world, position);
         bool groundMovement = Grounded;
-        if (Grounded && jumpPressed && jumpCooldown <= 0)
+        if (Grounded && !Swimming && jumpPressed && jumpCooldown <= 0)
         {
             verticalVelocity = JumpSpeed;
             jumpCooldown = PhysicsProfile.JumpRepeatSeconds;
             Grounded = false;
+            if (moveSpeed > PhysicsProfile.WalkSpeed * 1.01f && !Crouching)
+                horizontalVelocity += new Vector3(horizontalDirection.X, 0, horizontalDirection.Z) * PhysicsProfile.SprintJumpBoost;
         }
 
         Vector3 movement;
         if (Flying)
         {
             verticalVelocity = 0;
-            horizontalVelocity = Vector3.Zero;
-            movement = new(FiniteFloat((double)horizontalDirection.X * moveSpeed * dt),
-                FiniteFloat((double)Math.Clamp(flyVertical, -1, 1) * moveSpeed * dt),
-                FiniteFloat((double)horizontalDirection.Z * moveSpeed * dt));
+            double thrust = PhysicsProfile.FlightAcceleration * (moveSpeed > PhysicsProfile.WalkSpeed * 1.01f
+                ? PhysicsProfile.FlightSprintMultiplier : moveSpeed / PhysicsProfile.WalkSpeed);
+            double vx = horizontalVelocity.X + horizontalDirection.X * thrust * tickFraction;
+            double vz = horizontalVelocity.Z + horizontalDirection.Z * thrust * tickFraction;
+            double lift = flightLift + Math.Clamp(flyVertical, -1, 1) * PhysicsProfile.FlightVerticalAcceleration * tickFraction;
+            movement = new(FiniteFloat(vx * dt), FiniteFloat(lift * dt), FiniteFloat(vz * dt));
+            double damping = Math.Pow(PhysicsProfile.AirDrag, tickFraction);
+            horizontalVelocity = new(FiniteFloat(vx * damping), 0, FiniteFloat(vz * damping));
+            flightLift = FiniteFloat(lift * Math.Pow(PhysicsProfile.FlightVerticalDrag, tickFraction));
         }
         else
         {
             // Accelerate, move, then damp. On ordinary ground the steady pre-drag
             // displacement is moveSpeed / 20; releasing input retains momentum.
-            float drag = groundMovement ? PhysicsProfile.GroundDrag : PhysicsProfile.AirDrag;
-            double acceleration = groundMovement ? moveSpeed * (1d - drag) :
+            float drag = Swimming ? PhysicsProfile.WaterDrag : groundMovement ? PhysicsProfile.GroundDrag : PhysicsProfile.AirDrag;
+            double acceleration = Swimming ? moveSpeed * PhysicsProfile.WaterSpeedFactor * (1d - drag) : groundMovement ? moveSpeed * (1d - drag) :
                 PhysicsProfile.AirAcceleration * Math.Clamp(moveSpeed / PhysicsProfile.WalkSpeed, 0, 1.3f);
             double vx = horizontalVelocity.X + horizontalDirection.X * acceleration * tickFraction;
             double vz = horizontalVelocity.Z + horizontalDirection.Z * acceleration * tickFraction;
@@ -124,8 +149,19 @@ public sealed class PlayerBody
         var collision = CollisionSystem.Move(world, ref position, movement, BodyHeight);
         if (collision.HitX) horizontalVelocity.X = 0;
         if (collision.HitZ) horizontalVelocity.Z = 0;
-        if (collision.HitY) verticalVelocity = 0;
-        if (!Flying)
+        if (collision.HitY) verticalVelocity = flightLift = 0;
+        HitWall = collision.HitX || collision.HitZ;
+        // Flying down onto the ground lands, as in creative mode.
+        if (Flying && flyVertical < 0 && collision.Grounded) Flying = false;
+        if (Swimming)
+        {
+            double water = Math.Pow(PhysicsProfile.WaterDrag, tickFraction);
+            double push = jumpPressed ? PhysicsProfile.SwimAcceleration : -PhysicsProfile.SinkAcceleration;
+            verticalVelocity = FiniteFloat(verticalVelocity * water + push * tickFraction);
+            // Swimming against a bank climbs out of the water.
+            if (jumpPressed && HitWall) verticalVelocity = JumpSpeed;
+        }
+        else if (!Flying)
         {
             // Exact 20 TPS recurrence: vNext = (v - 0.08 * 20) * 0.98.
             double drag = PhysicsProfile.VerticalDrag;
@@ -135,9 +171,17 @@ public sealed class PlayerBody
         }
         Grounded = !Flying && movement.Y <= 0 &&
             (collision.Grounded || CollisionSystem.HasSupport(world, position));
+        if (Flying || Swimming || Wet(world)) fallPeak = position.Y;
+        else if (Grounded)
+        {
+            fallDamage += Math.Max(0, (int)Math.Ceiling(fallPeak - position.Y - 3.01f));
+            fallPeak = position.Y;
+        }
+        else fallPeak = Math.Max(fallPeak, position.Y);
         if (position.Y < -5)
         {
             position = world.Spawn();
+            fallPeak = position.Y;
             horizontalVelocity = Vector3.Zero;
             jumpCooldown = 0;
             verticalVelocity = 0;
@@ -166,6 +210,9 @@ public sealed class PlayerBody
             if (CollisionSystem.HasSupport(world, candidate)) position = candidate;
         }
     }
+
+    bool Wet(World world) =>
+        world.Get(new((int)MathF.Floor(position.X), (int)MathF.Floor(position.Y + .1f), (int)MathF.Floor(position.Z))) == Block.Water;
 
     static float FiniteFloat(double value) => (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
 }
