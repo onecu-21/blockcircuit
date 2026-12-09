@@ -83,7 +83,7 @@ jobs:
           $rid = if ($IsWindows) { 'win-x64' } else { 'linux-x64' }
           $project = if ($env:APP -eq 'server') { 'Server/BlockCircuit.Server.csproj' } else { 'BlockCircuit.csproj' }
           $stem = if ($env:APP -eq 'server') { 'BlockCircuit.Server' } else { 'BlockCircuit' }
-          dotnet publish $project -c Release -r $rid --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=$($IsWindows.ToString().ToLower()) -p:DebugType=None -o dist/publish
+          dotnet publish $project -c Release -r $rid --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=None -o dist/publish
           if ($LASTEXITCODE) { throw 'Publish failed' }
           $exe = Join-Path $PWD "dist/publish/$stem$(if ($IsWindows) { '.exe' })"
           # No Assets directory: prove the embedded recipes work in the delivered file.
@@ -112,6 +112,13 @@ jobs:
           # Include any remaining native dependencies alongside the executable.
           Get-ChildItem dist/publish -File | Where-Object { $_.Extension -in '.dll','.so' } | Copy-Item -Destination dist/release
           if ($IsWindows) { Copy-Item "$env:WINDIR/System32/vcruntime140.dll" dist/release/ }
+          if ($env:APP -eq 'client') {
+            # The client needs GLFW and shaderc beside it, so also ship a ready-to-run ZIP.
+            $need = if ($IsWindows) { @('glfw3.dll','shaderc_shared.dll') } else { @('libglfw.so.3','libshaderc_shared.so') }
+            foreach ($n in $need) { if (!(Test-Path "dist/release/$n")) { throw "Missing native library next to the client: $n" } }
+            Compress-Archive -Path "dist/release/*" -DestinationPath "dist/BlockCircuit-client-$rid-$($env:MODE).zip" -Force
+            Move-Item "dist/BlockCircuit-client-$rid-$($env:MODE).zip" dist/release/
+          }
           Get-ChildItem dist/release -File | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)" | Add-Content "dist/release/$asset.sha256"
