@@ -2,8 +2,8 @@
   <!-- Build: wix build Installer/BlockCircuit.wxs -d Version=0.1.N -d SourceDir=dist/publish -arch x64 -o BlockCircuit.msi -->
   <Package Name="BlockCircuit" Manufacturer="BlockCircuit" Version="$(Version)"
            UpgradeCode="6f1c2b0e-3d54-4a9b-9a7e-b10c0c1cc001" Scope="perMachine" InstallerVersion="500">
-    <!-- AllowDowngrades: the version scheme changed from 1.0.N to 0.1.N, so the new MSI must replace 1.0.x installs. -->
-    <MajorUpgrade AllowDowngrades="yes" />
+    <!-- AllowDowngrades: the version scheme changed from 1.0.N to 0.1.N, so the new MSI must replace 1.0.x installs. The old product is removed first (afterInstallInitialize); otherwise Windows Installer keeps the higher-versioned old exe and then deletes it with the old product. -->
+    <MajorUpgrade AllowDowngrades="yes" Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="BlockCircuit" />
