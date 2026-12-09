@@ -1,16 +1,16 @@
-# Phase 03 검증 — .NET 10
+# Phase 03 validation — .NET 10
 
-검증일: 2026-11-04 (Asia/Seoul). Windows x64, SDK 10.0.403, 런타임 .NET 10.0.14, Raylib-cs 6.1.0. 사용자 지시에 따라 커밋·푸시는 수행하지 않고 git add까지 진행한다.
+Validated: 2026-11-04 (Asia/Seoul). Windows x64, SDK 10.0.403, runtime .NET 10.0.14, Raylib-cs 6.1.0. Following the user's instruction, no commit or push was made and work went only as far as git add.
 
-## 완료 범위
+## Completed scope
 
-월드의 실제 기본 저장을 v4 매니페스트와 16³ 청크 파일로 분리했다. Registry 영구 ID 팔레트, 음수 좌표, 콘텐츠 Dirty 세대와 메시 리비전 분리, 빈 청크 삭제, 구형 v1/v2/v3 이행, 원본 백업, 파일 체크섬과 이전 세대 복구를 통합했다. CPU 메시 생성/GPU 갱신은 청크 수명주기 상태·토큰을 사용한다. 상태 취소/실패/재시도와 청크 재생성 사이의 오래된 완료/저장 승인을 거부한다.
+The world's real default save was split into a v4 manifest and 16³ chunk files. This integrates the Registry persistent-ID palette, negative coordinates, separating the content-dirty generation from the mesh revision, deleting empty chunks, migrating old v1 / v2 / v3, backing up originals, file checksums and recovery to the previous generation. CPU mesh generation / GPU updates use the chunk lifecycle states and tokens. Stale completions / save acknowledgements between state cancel / fail / retry and chunk regeneration are rejected.
 
-현재 플레이어의 이동·생성 영역은 기존 유한 범위다. 저장 API는 int 전체 범위의 셀을 다루지만 스트리밍·백그라운드 메시·먼 좌표 렌더링 정밀도 개선은 Phase 04 작업이다.
+The player's movement and generation area at that point was still the existing finite range. The save API handles cells over the whole int range, but streaming, background meshing and improving far-coordinate rendering precision are Phase 04 work.
 
-주요 변경 파일:
+Main changed files:
 
-- World.cs: 음수 저장 좌표, 안전한 이웃 좌표, 메타데이터 소유권과 Dirty 연동
+- World.cs: negative save coordinates, safe neighbor coordinates, metadata ownership and dirty integration
 - World/Chunk.cs, ChunkCoord.cs, ChunkManager.cs, ChunkLifecycle.cs
 - World/ChunkSaveStore.cs, RegistryPersistence.cs, WorldSession.cs
 - Rendering/ChunkMesher.cs, BlockRenderer.cs, Circuits/CircuitSystem.cs
@@ -20,44 +20,44 @@
 - Program.cs, scripts/validate.ps1, README.md, ENGINE-NOTES.md
 - docs/storage.md, registries.md, architecture.md, roadmap.md
 
-## 빌드와 검사 결과
+## Build and check results
 
-| 검증 | 결과 |
+| Verification | Result |
 |---|---|
-| Debug / Release 빌드 | 각각 경고 0, 오류 0 |
-| Phase 01까지의 검사 | 각각 270개 통과 |
-| Registry / 설정 검사 | 각각 37 / 16개 통과 |
-| 청크 상태 / 저장 검사 | 각각 30 / 44개 통과 |
-| 전체 헤드리스 검사 | 각각 397개 통과 |
-| Release 그래픽 | 기존 7모드 모두 종료 코드 0 |
-| GPU 엔진 | 125프레임, 118개 정지 프레임 재생성·업로드 0회, 21개 메시 전부 해제, 종료 후 VBO 0 |
-| 게임플레이 / 조작 그래픽 | 기존 9 / 8개 판정 통과 |
+| Debug / Release build | 0 warnings, 0 errors each |
+| Checks up to Phase 01 | 270 passed each |
+| Registry / settings checks | 37 / 16 passed each |
+| Chunk state / save checks | 30 / 44 passed each |
+| All headless checks | 397 passed each |
+| Release graphics | all 7 existing modes with exit code 0 |
+| GPU engine | 125 frames, 0 rebuilds / uploads in 118 still frames, all 21 meshes released, 0 VBOs after shutdown |
+| Gameplay / controls graphics | the existing 9 / 8 verdicts passed |
 
-음수·정수 끝 좌표의 floor division/복원과 CPU 메시, Dirty 소유 청크만 저장, 로드 후 clean 재사용, 삭제 유지, 레버/JSON/플레이어/수량/틱 상태, 등록 순서 변경과 사라진 모드 데이터를 검사했다. v1/v2/v3 원본의 byte 단위 백업 보존도 확인했다.
+The checks cover floor division / restoring and CPU meshes at negative and integer-end coordinates, saving only dirty-owned chunks, reusing clean ones after loading, keeping deletions, lever / JSON / player / count / tick state, changing registration order and the data of vanished mods. Byte-level preservation of the backups of v1 / v2 / v3 originals was also confirmed.
 
-실패 검사는 청크 쓰기 뒤·매니페스트 커밋 전 IOException 주입, Dirty 재시도, SHA-256 손상과 잘못된 참조/경로, 정상 .bak 복구, 양쪽 손상 시 활성 월드 유지, 저장 도중 수정/삭제의 세대 보존을 다룬다. 손상된 Dirty 청크가 있어도 정상 백업을 덮어쓰지 않고, 직접 청크 삭제·재생성으로 오래된 모드 블록 데이터가 되살아나지 않는지 확인했다. 같은 런타임 fallback ID를 유지하는 명시적 교체도 Dirty 저장한다.
+The failure checks cover IOException injection after chunk writing and before the manifest commit, dirty retry, SHA-256 corruption and invalid references / paths, healthy .bak recovery, keeping the active world when both are corrupt, and generation preservation of a modify / delete during a save. They also confirm that a corrupt dirty chunk never overwrites the healthy backup, and that deleting and regenerating a chunk directly does not revive stale mod block data. An explicit replacement that keeps the same runtime fallback ID is also saved as dirty.
 
-기존 저장 거부·회귀 검사는 유지했다. 현재 형식 번호 판정은 v4로 바꾸고 기존 v1/v2 손상 판정은 명시적 SaveLegacy fixture로 계속 실행한다. 임시 저장의 청크 디렉터리와 .bak/.lock도 검사 종료 시 정리한다.
+The existing save-rejection and regression checks were kept. The current-format number verdict was changed to v4, and the old v1 / v2 corruption verdicts keep running with an explicit SaveLegacy fixture. The chunk directory and .bak / .lock of temporary saves are also cleaned up when a check ends.
 
-## 실제 성능과 관리 할당
+## Real performance and managed allocation
 
-32개 희소 청크에서 5개 표본 중앙값을 측정했다. 전체 경로에는 JSON, 체크섬 검증, 동기 파일 Flush와 정리가 포함된다.
+The median of 5 samples was measured on 32 sparse chunks. The whole path includes JSON, checksum verification, synchronous file Flush and cleanup.
 
-| 작업 | 중앙값 | 관리 할당 | 새 청크 파일 / 재사용 |
+| Operation | Median | Managed allocation | New chunk files / reused |
 |---|---:|---:|---:|
-| 전체 저장 | 45.7118 ms | 1,831,984 B | 32 / 0 |
-| 변경 없는 저장 | 7.5991 ms | 719,912 B | 0 / 32 |
-| 한 청크 수정 저장 | 9.5230 ms | 775,040 B | 1 / 31 |
+| Full save | 45.7118 ms | 1,831,984 B | 32 / 0 |
+| Save with no changes | 7.5991 ms | 719,912 B | 0 / 32 |
+| Save after modifying one chunk | 9.5230 ms | 775,040 B | 1 / 31 |
 
-로드 단일 표본은 40.0601 ms, 관리 할당 2,676,080 B였고 모든 저장 셀이 일치했다. 원본은 [storage-benchmark-results.json](storage-benchmark-results.json)에 있다. 이 값은 해당 장비·작은 희소 배치의 동기 CPU/I/O 측정이며 FPS나 대규모 스트리밍 성능이 아니다.
+A single load sample took 40.0601 ms with 2,676,080 B of managed allocation, and all stored cells matched. The original is in [storage-benchmark-results.json](storage-benchmark-results.json). These values are the synchronous CPU / I/O measurement of that machine and a small sparse layout, and are not FPS or large-scale streaming performance.
 
-기존 메시/회로/물리 벤치마크도 통과했다. 메시 캐시의 정지/경계/2,000회 편집 일치를 유지했고, 회로 최종 상태는 독립 참조 구현과 일치했다. 물리 100,000틱에서 관리 할당 0 B였다. 원본 JSON과 로그를 같은 폴더에 보존한다.
+The existing mesh / circuit / physics benchmarks also passed. The mesh cache's match for still / border / 2,000 edits was kept, and the final circuit state matched the independent reference implementation. In 100,000 physics ticks managed allocation was 0 B. The original JSON and logs are kept in the same folder.
 
-전체 저장이 50 ms 틱 예산에 근접할 수 있으므로 여기서는 저장 중 프레임 정지가 없다고 주장하지 않는다. 작업 예산·백그라운드 처리와 대규모/장시간 검증은 후속 Phase 04/12 범위다. 원격 Linux CI나 배포본 실행 결과는 이 로컬 검증에 포함하지 않는다.
+Because a full save can approach the 50 ms tick budget, this record does not claim there is no frame stall during saving. Work budgets, background processing and large-scale / long-run validation belong to the later Phases 04 / 12. Remote Linux CI and running a shipped build are not included in this local validation.
 
-## 재현
+## Reproduction
 
     ./scripts/validate.ps1 -Configuration Debug -OutputDirectory artifacts/phase03-debug
     ./scripts/validate.ps1 -Configuration Release -OutputDirectory artifacts/phase03-release -Benchmarks -Graphics
 
-세부 파일 형식·제한·복원 절차는 [storage.md](../../storage.md)를 따른다. 사용자 승인 범위인 Phase 03까지 완료했고 다음 단계는 [로드맵](../../roadmap.md)의 Phase 04다.
+The detailed file format, limits and restore procedure follow [storage.md](../../storage.md). Phase 03, the extent the user approved, is done, and the next phase is Phase 04 in the [roadmap](../../roadmap.md).

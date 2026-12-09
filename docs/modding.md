@@ -1,41 +1,41 @@
-# 모드 API
+# Mod API
 
-Fabric과 같은 구조와 이름을 쓰는 C# API다. **Java로 만든 Fabric 모드(jar)는 실행할 수 없다.** 게임이 C#이라 모드도 .NET 10 DLL이다.
+A C# API that uses the same structure and names as Fabric. **Java Fabric mods (jars) cannot run.** The game is C#, so mods are .NET 10 DLLs.
 
-## 설치
+## Installing
 
-모드 DLL을 `%LOCALAPPDATA%\BlockCircuit\mods`에 넣고 게임을 다시 켠다. 타이틀 화면에 불러온 수와 문제 수가 나오고, 자세한 내용은 `game.log`에 있다. 모드는 플레이어 권한으로 실행되는 일반 코드이므로 믿는 것만 넣는다.
+Put the mod DLL in `%LOCALAPPDATA%\BlockCircuit\mods` and restart the game. The title screen shows the number of loaded mods and problems, and `game.log` has the details. Mods are ordinary code running with the player's permissions, so only install ones you trust.
 
-## 만들기
+## Building one
 
-`examples/ruby-mod/`가 전체 예제다.
+`examples/ruby-mod/` is a complete example.
 
 ```powershell
 dotnet build examples/ruby-mod -c Release
 Copy-Item examples/ruby-mod/bin/Release/net10.0/RubyMod.dll "$env:LOCALAPPDATA/BlockCircuit/mods/"
 ```
 
-| Fabric | 여기 |
+| Fabric | Here |
 |---|---|
-| jar 안의 `fabric.mod.json` | DLL에 포함한 `fabric.mod.json` (`schemaVersion`, `id`, `version`, `name`, `environment`, `entrypoints.main/client`, `depends`) |
-| `ModInitializer`, `ClientModInitializer` | 같은 이름의 인터페이스 |
+| `fabric.mod.json` inside the jar | `fabric.mod.json` embedded in the DLL (`schemaVersion`, `id`, `version`, `name`, `environment`, `entrypoints.main/client`, `depends`) |
+| `ModInitializer`, `ClientModInitializer` | interfaces with the same names |
 | `Identifier.of` | `Identifier.Of` |
 | `Registry.register(Registries.BLOCK, …)` | `Registry.Register(Registries.BLOCK, …)`, `Registries.ITEM` |
-| `ServerTickEvents.START/END_SERVER_TICK` | 같은 이름 |
-| `PlayerBlockBreakEvents.BEFORE/AFTER` | 같은 이름. `BEFORE`가 `false`를 반환하면 취소 |
-| `UseBlockCallback.EVENT` | 같은 이름. 레버와 `.Interactable()` 블록에서만 발생 |
+| `ServerTickEvents.START/END_SERVER_TICK` | same names |
+| `PlayerBlockBreakEvents.BEFORE/AFTER` | same names; `BEFORE` cancels when it returns `false` |
+| `UseBlockCallback.EVENT` | same name; fires only for levers and `.Interactable()` blocks |
 | `data/<modid>/recipe/*.json` | `crafting_shaped`, `crafting_shapeless` |
-| `assets/<modid>/textures/block/<name>.png` | 16×16, 같은 이름의 블록에 자동 적용 |
+| `assets/<modid>/textures/block/<name>.png` | 16×16, applied automatically to the block with the same name |
 
-- `depends`의 게임 id는 `blockcircuit`(현재 0.6.0)이다. 버전 조건은 `*`, `1.2.3`, `>=`, `>`, `<=`, `<`를 공백으로 이어 쓴다.
-- 등록은 `OnInitialize` 안에서만 가능하다. 블록을 등록하면 같은 id의 아이템도 생긴다.
-- 월드 변경은 `world.Get`, `world.SetBlockState`를 쓴다.
-- 이벤트는 싱글플레이와 호스트에서만 발생한다. 예외를 던진 리스너는 해제하고 로그에 남긴다.
-- 초기화에 실패하거나 의존성이 없는 모드는 건너뛴다.
-- 멀티플레이는 블록·아이템·레시피 구성이 같아야 접속된다.
-- 모드를 빼도 월드의 모드 블록은 Stone으로 보일 뿐 원래 id가 저장에 남는다.
-- 텍스처를 적용할 수 있는 블록은 내장 블록을 포함해 256개까지다.
+- The game id in `depends` is `blockcircuit` (currently 0.6.0). Version conditions are `*`, `1.2.3`, `>=`, `>`, `<=` and `<`, joined with spaces.
+- Registration is only possible inside `OnInitialize`. Registering a block also creates an item with the same id.
+- Change the world with `world.Get` and `world.SetBlockState`.
+- Events fire only in single-player and on the host. A listener that throws is removed and logged.
+- A mod whose initialization fails or whose dependencies are missing is skipped.
+- Multiplayer connections require the same block, item and recipe set.
+- If you remove a mod, its blocks in the world simply look like Stone, and the original id stays in the save.
+- Up to 256 blocks, built-ins included, can have textures applied.
 
-## 없는 것
+## Not supported
 
-Mixin(게임 코드 변조), 블록 엔티티, 몹·엔티티, 명령어, GUI, 아이템 텍스처, 모드 설정 화면은 지원하지 않는다.
+Mixins (altering game code), block entities, mobs and entities, commands, GUIs, item textures and mod settings screens.

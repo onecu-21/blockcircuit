@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Block Circuit is a voxel sandbox (mining, building, lever/wire/lamp circuits, crafting, direct-IP multiplayer) in C# / .NET 10 rendering with Vulkan 1.1 through Silk.NET (`Graphics/`). It is a single project with no solution file, test framework or linter. README and `docs/` are written in Korean; in-game UI text is English.
+Block Circuit is a voxel sandbox (mining, building, lever/wire/lamp circuits, crafting, direct-IP multiplayer) in C# / .NET 10 rendering with Vulkan 1.1 through Silk.NET (`Graphics/`). It is a single project with no solution file, test framework or linter. README, `docs/` and in-game UI text are in English; the Korean documentation lives in the GitHub Wiki (https://github.com/onecu-21/blockcircuit/wiki, source in a separate wiki repository).
 
 ## Commands
 
@@ -26,6 +26,7 @@ Tests are command-line modes of the game executable, dispatched in `Program.cs`.
 - A misspelled flag is not rejected: it launches the normal game (or smoke mode if it ends in `smoke-test`).
 - Benchmarks and smoke tests write JSON/PNG into the current directory, and some of those files are tracked at the repo root. `validate.ps1` runs them from `artifacts/validation/` to avoid overwriting them.
 - A new suite must be added to `Program.cs`, `scripts/validate.ps1`, and both jobs (Linux and Windows) in `.github/workflows/build.yml`.
+- The Windows client ships as an MSI built from `Installer/BlockCircuit.wxs`; installed CI builds (assembly version `1.0.<run number>`) check GitHub Releases for a newer MSI through `Core/Updater.cs`.
 
 ## Architecture
 
@@ -75,6 +76,6 @@ Current contracts are in `docs/{physics,registries,storage,streaming,falling-blo
 
 ## Workflow
 
-- Develop on `Developing`. A push to `main` publishes a GitHub Release automatically after Linux and Windows checks pass (`docs/releases.md`).
-- Release packaging is `scripts/package-release.ps1`; its source ZIP comes from committed `HEAD`.
+- Develop on `Developing`. A push to `main` publishes a GitHub Release automatically after the Linux and Windows jobs pass (`docs/releases.md`); the release tag is `main-<run>-<attempt>`.
+- Release packaging happens in `.github/workflows/build.yml` (single-file publish, MSI, server executables). `scripts/package-release.ps1` and `package.py` are older local helpers.
 - `docs/roadmap.md` rules: phases are done in order (next is Phase 06, lighting and day/night); the user does commits and pushes, so stop at `git add`; do not delete or disable checks to make them pass; do not report unrun verification or unimplemented features as complete.

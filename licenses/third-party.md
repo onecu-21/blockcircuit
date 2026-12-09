@@ -1,11 +1,11 @@
-# 서드파티 구성 요소
+# Third-party components
 
-| 구성 요소 | 용도 | 라이선스 |
+| Component | Use | License |
 |---|---|---|
-| [Silk.NET](https://github.com/dotnet/Silk.NET) 2.23.0 (Vulkan, GLFW, Shaderc 바인딩) | 그래픽·창 바인딩 | MIT, Copyright (c) .NET Foundation and Contributors |
-| [GLFW](https://www.glfw.org/) 3.4 (`glfw3`) | 창과 입력 | zlib, Copyright (c) 2002-2006 Marcus Geelnard, 2006-2019 Camilla Löwy |
-| [shaderc](https://github.com/google/shaderc) (`shaderc_shared`) | 셰이더 컴파일 | Apache-2.0 ([전문](Apache-2.0.txt)), Copyright Google Inc. |
-| StbImageSharp, StbImageWriteSharp, StbTrueTypeSharp | PNG와 TrueType | Unlicense 또는 MIT |
+| [Silk.NET](https://github.com/dotnet/Silk.NET) 2.23.0 (Vulkan, GLFW, Shaderc bindings) | graphics and window bindings | MIT, Copyright (c) .NET Foundation and Contributors |
+| [GLFW](https://www.glfw.org/) 3.4 (`glfw3`) | window and input | zlib, Copyright (c) 2002-2006 Marcus Geelnard, 2006-2019 Camilla Löwy |
+| [shaderc](https://github.com/google/shaderc) (`shaderc_shared`) | shader compilation | Apache-2.0 ([full text](Apache-2.0.txt)), Copyright Google Inc. |
+| StbImageSharp, StbImageWriteSharp, StbTrueTypeSharp | PNG and TrueType | Unlicense or MIT |
 
 ## MIT
 

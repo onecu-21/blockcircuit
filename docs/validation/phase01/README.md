@@ -1,13 +1,13 @@
-# Phase 01 검증 기록 — 2026-11-04
+# Phase 01 validation record — 2026-11-04
 
-대상: Windows x64, SDK 10.0.403 / 런타임 .NET 10.0.14, Raylib-cs 6.1.0.
-선행 기준선 커밋: 445c17b. 현재 단계 커밋 메시지: refactor: finalize 20 tps simulation.
+Target: Windows x64, SDK 10.0.403 / runtime .NET 10.0.14, Raylib-cs 6.1.0.
+Preceding baseline commit: 445c17b. Commit message of this phase: refactor: finalize 20 tps simulation.
 
-## 완료한 변경
+## Completed changes
 
-실제 게임과 기본 GameClock을 20 TPS/50 ms로 전환했다. PhysicsProfile에 중력·점프·가속·마찰을 명시하고 PlayerBody에 수평 운동량과 이동 후 수직 감쇠를 적용했다. 프레임별 입력은 SimulationInput으로 전달하며 짧은 점프와 비행 전환은 틱까지 보존한다. 기존 위치 보간과 프레임별 마우스 시점을 유지한다. 240 FPS 설정/저장/설정 UI를 추가했다. 저장 형식은 v1/v2를 유지한다.
+The real game and the default GameClock were switched to 20 TPS / 50 ms. PhysicsProfile states gravity, jump, acceleration and friction explicitly, and PlayerBody applies horizontal momentum and post-move vertical damping. Per-frame input is passed through SimulationInput, and a short jump and a flight toggle are kept until the tick. The existing position interpolation and per-frame mouse look are kept. A 240 FPS setting / saving / settings UI was added. The save format stays at v1 / v2.
 
-주요 변경 파일:
+Main changed files:
 
 - Core/Game.cs, GameClock.cs, GameSimulation.cs, SimulationInput.cs, GameplaySmoke.cs
 - Core/GameSettings.cs, GameSettingsPanel.cs
@@ -15,37 +15,37 @@
 - Tests/PhysicsFoundationTests.cs, PhysicsBenchmark.cs, GameplayTests.cs, SneakTests.cs
 - Program.cs, scripts/validate.ps1, .gitignore, README.md, ENGINE-NOTES.md, docs/physics.md, architecture.md, roadmap.md
 
-Windows에서 기존 /core 덤프 무시 규칙이 새 Core 소스도 제외하므로 디렉터리 예외를 추가했다. 검증 출력은 artifacts/build에 분리하여 실행 중인 개발용 EXE 잠금과 충돌하지 않는다.
+On Windows the existing /core dump-ignore rule also excluded the new Core sources, so a directory exception was added. Verification output is separated in artifacts/build so it never conflicts with the lock of the running development EXE.
 
-## 실행 결과
+## Results
 
-| 검증 | 결과 |
+| Verification | Result |
 |---|---|
-| Debug / Release 빌드 | 각각 경고 0, 오류 0 |
-| 기존 헤드리스 검사 | 각각 229/229 통과 |
-| 새 물리/입력/FPS 검사 | 각각 41/41 통과 |
-| 전체 헤드리스 검사 | 각각 270/270 통과 |
-| Release 그래픽 | smoke/palette/showcase/terrain/engine/gameplay/controls 7개 모두 종료 코드 0 |
-| 엔진 OpenGL 검사 | 125프레임, 118개 정지 프레임 재생성/업로드 0회, 할당 21개 전부 해제, 종료 후 VBO 0 |
-| 게임플레이 OpenGL 검사 | 60 FPS 입력 시간 / 20 TPS에서 90프레임 중 25틱, 기존 9개 판정 통과 |
-| 조작 OpenGL 검사 | 기존 8개 판정 통과 |
-| 설정 화면 시각 확인 | 240 FPS 포함 6개 버튼과 문구가 패널 안에 표시됨 |
+| Debug / Release build | 0 warnings, 0 errors each |
+| Existing headless checks | 229/229 passed each |
+| New physics / input / FPS checks | 41/41 passed each |
+| All headless checks | 270/270 passed each |
+| Release graphics | smoke / palette / showcase / terrain / engine / gameplay / controls, all 7 with exit code 0 |
+| Engine OpenGL check | 125 frames, 0 rebuilds / uploads in 118 still frames, all 21 allocations released, 0 VBOs after shutdown |
+| Gameplay OpenGL check | 25 ticks in 90 frames at 60 FPS input time / 20 TPS, the existing 9 verdicts passed |
+| Controls OpenGL check | the existing 8 verdicts passed |
+| Settings screen visual check | 6 buttons including 240 FPS and their text are shown inside the panel |
 
-새 검사는 30/60/144/240 FPS에서 30초 동안 정확한 600틱, 불규칙 프레임 누적, 80틱 전체 궤적 동등성, 틱 사이 점프/비행 입력, 점프 높이 약 1.2522블록, 정상 속도와 마찰, 벽/천장/절벽/비행/텔레포트, 240 FPS 설정 복원을 확인한다.
+The new checks verify exactly 600 ticks over 30 s at 30 / 60 / 144 / 240 FPS, accumulation over irregular frames, equivalence of the whole 80-tick trajectory, jump / flight input between ticks, a jump height of about 1.2522 blocks, steady speed and friction, walls / ceilings / cliffs / flight / teleport, and restoring the 240 FPS setting.
 
-모든 기존 검사를 유지했다. 절벽 점프/걷기 검사는 가속 후 이탈을 관찰하도록 기존 0.1초를 0.25/0.2초로 늘렸고 공간·추락·지지면 판정은 유지했다. 그래픽 이벤트 판정은 명령 다음의 실제 20 Hz 틱 프레임으로 옮겼다.
+All the existing checks were kept. The cliff jump / walk checks were lengthened from 0.1 s to 0.25 / 0.2 s so they observe leaving the edge after acceleration, and the spatial, fall and support-surface verdicts were kept. The graphics event verdicts were moved to the real 20 Hz tick frame after the command.
 
-## CPU와 관리 할당
+## CPU and managed allocation
 
-물리 벤치마크는 10,000틱 준비 후 100,000틱을 측정했다. 합계 121.4799 ms, 관리 할당 0 B, 중앙값/P95/P99는 1.1/1.7/1.9 µs였다. 원본은 [physics-benchmark-results.json](physics-benchmark-results.json)이다. 측정에는 계측과 충돌 상태 검증 비용도 포함한다.
+The physics benchmark measured 100,000 ticks after 10,000 warm-up ticks. The total was 121.4799 ms, managed allocation 0 B, and median / P95 / P99 were 1.1 / 1.7 / 1.9 µs. The original is [physics-benchmark-results.json](physics-benchmark-results.json). The measurement also includes the cost of instrumentation and collision-state checks.
 
-메시/회로 벤치마크도 통과했다. 정지 300프레임의 메시 재생성 0회, 내부/경계 편집 1/2개 청크 갱신, 2,000회 편집 후 20회 전체 비교 일치, 회로 최종 전원 참조 구현 일치를 확인했다. 원본 JSON과 로그를 이 폴더에 보존한다. 런타임/장비/JIT 잡음이 있으므로 이전 표본보다 빨라졌다는 최적화 주장은 하지 않는다.
+The mesh / circuit benchmarks passed too: 0 mesh rebuilds in 300 still frames, 1 / 2 chunks refreshed for interior / border edits, a match in the 20 full comparisons after 2,000 edits, and the final circuit power matching the independent reference implementation. The original JSON and logs are kept in this folder. Because of runtime / hardware / JIT noise, no optimization claim of being faster than earlier samples is made.
 
-물리 호출 P95/P99는 렌더링 프레임 시간이 아니다. 장시간 상주 메모리, 새 스트리밍/유체/AI 성능, 원격 Linux CI와 배포본 실행은 이번 단계에서 측정하지 않았다. 프로필의 참고 자료·지원 범위는 [physics.md](../../physics.md)를 따른다.
+Physics-call P95 / P99 are not rendering frame times. Long-run resident memory, the performance of new streaming / fluid / AI, remote Linux CI and running a shipped build were not measured in this phase. The reference sources and supported range of the profile follow [physics.md](../../physics.md).
 
-## 재현과 다음 단계
+## Reproduction and next step
 
     ./scripts/validate.ps1 -Configuration Debug -OutputDirectory artifacts/phase01-debug
     ./scripts/validate.ps1 -Configuration Release -OutputDirectory artifacts/phase01-release -Benchmarks -Graphics
 
-각 명령의 전체 출력은 Debug-*.log / Release-*.log에 있다. 사용자의 월드/설정은 스모크 실행에서 저장하지 않는다. 다음 구현은 [로드맵](../../roadmap.md)의 Phase 02 Registry/Event이며 Phase 02–13은 미구현이다.
+The full output of each command is in Debug-*.log / Release-*.log. A user's world / settings are not saved by smoke runs. The next implementation is Phase 02 Registry / Event in the [roadmap](../../roadmap.md), and Phases 02–13 are not implemented.

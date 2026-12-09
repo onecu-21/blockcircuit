@@ -1,60 +1,47 @@
-# 브랜치와 자동 릴리스
+# Branches and automatic releases
 
-개발은 **Developing**, 배포는 **main**을 사용한다. main은 GitHub 기본 브랜치를 유지하며 대소문자를 구분한다.
+Development happens on **Developing** and releases come from **main**. `main` stays the GitHub default branch; branch names are case-sensitive.
 
-| 이벤트 | 빌드·검사·패키징 | GitHub Release |
+| Event | Build, check, package | GitHub Release |
 |---|---|---|
-| Developing push | 실행 | 발행하지 않음 |
-| main push | 실행 | Linux와 Windows 검사 성공 후 발행 |
-| main/Developing 대상 PR | 실행 | 발행하지 않음 |
-| Actions 수동 실행 | 실행 | 발행하지 않음 |
+| Push to Developing | runs | not published |
+| Push to main | runs | published after the Linux and Windows checks pass |
+| PR to main / Developing | runs | not published |
+| Manual Actions run | runs | not published |
 
-main에 반영해 push한 커밋을 배포한다. 빌드·검사·패키징 실패 시 릴리스하지 않는다. 브랜치 보호 규칙이나 승인 정책은 별도 설정이며 이번 파일 변경으로 설정하지 않는다.
+The commit pushed to `main` is what gets released. If a build, check or package step fails, nothing is released. Branch protection and approval policy are separate settings that this file does not configure.
 
-## 작업 순서
+## Workflow
 
-처음 Developing을 원격에 만들 때, 변경을 커밋한 뒤 실행한다.
+Develop on Developing and open a PR to main; merging the PR updates main and releases automatically. To merge locally from a committed state:
 
-~~~powershell
-git push -u origin Developing
-~~~
-
-이후 Developing에서 개발하고 main으로 PR을 만들어 반영한다. PR 병합으로 main이 갱신되면 자동 배포된다. 로컬에서 직접 반영하려면 작업이 커밋된 상태에서 실행한다.
-
-~~~powershell
+```powershell
 git switch main
 git pull --ff-only origin main
 git merge Developing
 git push origin main
 git switch Developing
-~~~
+```
 
-기존 feature/inventory-crafting은 로컬 Developing으로 이름을 바꿔 이력을 보존했다. 이 안내를 추가한 작업은 git add까지만 수행한다. 원격 Developing 생성과 워크플로 활성화는 사용자가 커밋·push한 뒤 이루어진다.
+## Release assets
 
-## 릴리스 산출물
+The tag and title come from the workflow run number: for example tag `main-32-1` and title `BlockCircuit main build 32` (run number 32, attempt 1). It is an automatic build number, separate from any semantic version. The assembly version of CI builds is `1.0.<run number>`, which is also the version of the MSI and what the in-game updater compares.
 
-태그와 제목은 워크플로 실행 번호로 만든다. 예를 들어 태그 build-42, 제목 BlockCircuit build-42다. 자동 빌드 번호이며 프로젝트의 의미적 버전과는 별도로 관리한다.
+- `BlockCircuit-client-win-x64.msi` (+ `.sha256`): Windows installer with the single-file client, GLFW, shaderc and the VC++ runtime.
+- `BlockCircuit-client-linux-x64-jit.zip` and the loose files it contains (+ `.sha256`).
+- `BlockCircuit-server-win-x64-jit.exe`, `BlockCircuit-server-linux-x64-jit` (+ `.sha256`): dedicated servers.
+- `LICENSE.txt`, third-party license texts and `RUNNING.md`.
 
-- BlockCircuit-windows-x64.zip: self-contained .NET 10 Windows x64 게임, GLFW·shaderc·VC 런타임, 레시피, 라이선스와 문서. 전체 압축을 풀고 BlockCircuit.exe를 실행한다.
-- BlockCircuit-source.zip: 검사한 checkout의 커밋에서 git archive로 만든 소스. 로컬 미커밋 파일이나 bin/obj/artifacts를 섞지 않는다.
-- SHA256SUMS.txt: 두 ZIP의 SHA256 값.
+Each matrix job (Linux and Windows, client and server) publishes a single-file self-contained executable, deletes the `Assets` folder next to it and runs the headless test suites against it, which proves that the embedded recipes and fonts work. The Linux client also runs the graphics smoke tests under Xvfb with software Vulkan and the validation layer. The server starts, saves and reloads a world. Only when every job succeeds does the release job publish, and it skips publishing if a newer commit already exists on `main`.
 
-Windows 작업이 scripts/package-release.ps1로 ZIP 필수 파일을 검사하고 체크섬을 생성한다. release 작업은 전송받은 ZIP의 체크섬을 다시 검사한다. 배포 커밋은 BUILD-INFO.txt와 GitHub 태그로 확인한다.
+## Local verification
 
-같은 실행을 재시도하면 같은 build-N 태그를 쓴다. 처음에는 draft를 만들고 업로드가 끝난 뒤 공개한다. 실패해 남은 draft는 재시도할 수 있고 이미 공개한 릴리스는 그대로 둔다. main push의 release 작업만 contents: write를 가지며 나머지 작업은 읽기 권한이다. 개인 토큰 대신 GITHUB_TOKEN을 사용한다. [GitHub 권한 문서](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [공식 gh release create](https://cli.github.com/manual/gh_release_create).
+Do the same publish locally:
 
-Releases에서 최신 ZIP을 받을 수 있다. Developing 시험 빌드는 Actions 성공 실행의 release-packages 또는 BlockCircuit-windows-x64 아티팩트를 이용한다.
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=None -o dist/publish
+```
 
-## 로컬 검증
+To build the installer, install WiX (`dotnet tool install --global wix --version 5.0.2`) and run `wix build Installer/BlockCircuit.wxs -d Version=1.0.1 -d SourceDir=dist/publish -arch x64 -o BlockCircuit-client-win-x64.msi` after copying `vcruntime140.dll` into `dist/publish`.
 
-PowerShell 7에서 CI와 같은 publish와 패키징을 수행한다.
-
-~~~powershell
-dotnet publish -c Release -r win-x64 --self-contained true -o dist/windows
-Copy-Item -LiteralPath (Join-Path $env:WINDIR 'System32/vcruntime140.dll') -Destination dist/windows/
-./scripts/package-release.ps1
-~~~
-
-소스 ZIP은 항상 커밋된 HEAD 기준이다. 패키지에 포함된 소스와 실행 파일을 일치시키려면 커밋된 checkout에서 실행한다.
-
-2026-11-06 로컬에서 actionlint 1.7.12 Actions 검사, PowerShell 구문 검사, 실제 self-contained publish, ZIP 필수 파일·SHA256 검사를 통과했다. 게시할 실행 파일을 직접 실행한 --startup-smoke-test도 37개 항목이 통과했다. GitHub 서버에서의 업로드·공개는 아직 실행하지 않았다.
+`package.py` and `scripts/package-release.ps1` are older local helpers that make a source ZIP and a Windows ZIP from the committed `HEAD`; the CI release no longer uses them.

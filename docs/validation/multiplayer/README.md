@@ -1,79 +1,79 @@
-# IP 멀티플레이 검증
+# IP multiplayer validation
 
-2026-11-05 (Asia/Seoul). Windows / .NET SDK 10.0.403 / 런타임 10.0.14에서 실행했다. 기준 커밋은 `365e03b0c95ee660c2ba86004edc3eb1c936c6c7`, 로컬 작업 브랜치는 `feature/inventory-crafting`이다. Phase05가 구현된 작업 트리에 사용자 요청으로 IP 직접 접속을 추가했다. 커밋·푸시는 하지 않고 스테이징까지만 한다.
+2026-11-05 (Asia/Seoul). Run on Windows / .NET SDK 10.0.403 / runtime 10.0.14. The baseline commit is `365e03b0c95ee660c2ba86004edc3eb1c936c6c7` and the local working branch is `feature/inventory-crafting`. Direct IP connection was added at the user's request to the working tree where Phase 05 is implemented. No commit or push was made; work stopped at staging.
 
-## 실행 결과
+## Results
 
-- **Debug/Release 각각 651개 검사 통과**, 빌드 경고·오류 0개. 기존 Phase05까지 588개를 유지하고 실제 TCP 기반 멀티플레이 검사 63개를 추가했다.
-- **Release OpenGL 10모드 통과**. 새 멀티플레이 모드는 실제 호스트 Game, 게스트 Game, 다른 TCP 참가자까지 함께 실행했다.
-- 직접 IP/DNS·포트·선택 비밀번호로 접속한다. 최대 호스트1명 + 참가자8명이다. 이번 실제 게임 통합·성능 실험은 호스트와 참가자2명으로 수행했다.
-- 호스트가 블록 설치·광질·회로·슬롯·제작·버리기/줍기를 승인한다. 게스트별 소지품·제작 입력·커서를 별도로 관리하고 저장·재접속을 지원한다.
-- 호스트와 게스트의 서로 다른 관심 열을 로드하며, 게스트가 나간 열은 저장 후 언로드한다. 늦은 접속과 저장된 먼 위치 재접속도 청크를 받은 뒤 준비 상태가 된다.
-- 참가 전의 개인 월드와 위치를 보존하고 나가면 복원한다. 게스트의 임시 복제 월드를 개인 저장으로 쓰지 않는다. 공유 중 호스트 메뉴에서도 월드 틱을 유지하고, 게스트는 월드/낙하를 독자적으로 시뮬레이션하지 않는다.
+- **651 checks passed each in Debug / Release**, with 0 build warnings and errors. The existing 588 up to Phase 05 were kept and 63 multiplayer checks over real TCP were added.
+- **All 10 Release OpenGL modes passed.** The new multiplayer mode ran a real host Game, a guest Game and another TCP guest together.
+- Connection is by direct IP / DNS, port and an optional password, with at most 1 host + 8 guests. The real game integration and performance experiments this time used the host and 2 guests.
+- The host approves block placing, mining, circuits, slots, crafting and dropping / picking up. Each guest's belongings, crafting inputs and cursor are managed separately, with saving and reconnecting supported.
+- Different columns of interest of the host and guests are loaded, and a column a guest left is saved and unloaded. A late join and a reconnect to a saved far position also become ready only after receiving chunks.
+- The personal world and position before joining are preserved and restored on leaving. A guest's temporary replica world is never used as a personal save. While sharing, the world tick continues even in the host menu, and a guest does not independently simulate the world / falling blocks.
 
-주요 변경은 `Multiplayer/NetworkProtocol.cs`, `NetworkTransport.cs`, `NetworkDtos.cs`, `MultiplayerSession.cs`, `Core/GameMultiplayer.cs`, `Core/MultiplayerSmoke.cs`, `World/NetworkWorld.cs`다. 기존 게임 루프·입력·인벤토리 제스처·제작·스트리밍·저장 복제와 CI/검증 명령도 연결했다. [사용 방법과 API 범위](../../multiplayer.md)를 따른다.
+The main changes are `Multiplayer/NetworkProtocol.cs`, `NetworkTransport.cs`, `NetworkDtos.cs`, `MultiplayerSession.cs`, `Core/GameMultiplayer.cs`, `Core/MultiplayerSmoke.cs` and `World/NetworkWorld.cs`. The existing game loop, input, inventory gestures, crafting, streaming, save replication and CI / validation commands were wired up too. Follow the [usage and API scope](../../multiplayer.md).
 
-## 자동 검사 63개
+## 63 automated checks
 
-실제 loopback TCP를 사용하며 모의 네트워크만으로 완료 처리하지 않았다.
+They use real loopback TCP and are never completed with a mock network alone.
 
-| 범위 | 확인한 내용 |
+| Scope | What was verified |
 |---|---|
-| 전송 | 분할 prefix/본문, Unicode·Vector3 왕복, EOF·잘못된 JSON·중복 필드·길이 초과·음수 sequence, 수신 큐/접속 한도, 취소·소켓 종료 |
-| 접속 | 버전·콘텐츠/레시피 지문·비밀번호, 거절 후 같은 배치의 hello 재시도, 중복 개인 프로필 거부, 공개ID와 비공개 재접속 ID 분리 |
-| 권한 | 실제 두 참가자의 늦은 접속, 공유 편집·회로 복제, 충돌하는 설치·중복 요청·사거리/슬롯 거부, 누적 이동 예산 |
-| 소지품 | 슬롯 의도·오른쪽 분배·Shift 이동, 개인 2×2 및 실제 제작대 3×3, 제작대 접근 거부, 버리기/지연 줍기와 오프라인 프로필까지 합산한 수량 보존 |
-| 저장 | 개인 저장/호스트 소지품 보존, 게스트 저장·재접속, 잘못된 프로필의 로드 전 거부, 작업 스레드의 호스트 Pump 거부 |
-| 스트리밍 | 호스트가 멀어져도 게스트의 열 유지, 퇴장 시 변경 열 저장/언로드, 재접속 때 표식 복원, 상주4열/로드2개/통합1·언로드1·캡처2·전송2 예산 |
+| Transport | split prefix / body, Unicode and Vector3 round trip, EOF, invalid JSON, duplicate fields, over-length, negative sequence, receive queue / connection limits, cancel and socket close |
+| Connection | version, content / recipe fingerprint, password, retrying hello in the same batch after a rejection, rejecting a duplicate personal profile, separating the public ID from the private reconnect ID |
+| Authority | late join of two real guests, replication of shared edits and circuits, conflicting placement, duplicate requests, rejection by reach / slot, cumulative movement budget |
+| Belongings | slot intents, right-drag distribution, Shift moves, personal 2×2 and real crafting table 3×3, crafting-table access rejection, count preservation summed over dropping / delayed pickup and offline profiles |
+| Saving | personal save / host belongings preserved, guest save and reconnect, rejecting a bad profile before loading, rejecting the host Pump from a worker thread |
+| Streaming | keeping a guest's columns when the host moves away, saving / unloading changed columns on leaving, restoring a marker on reconnect, budgets of 4 resident columns / 2 loads / 1 integration / 1 unload / 2 captures / 2 transfers |
 
-[Debug 상세 로그](Debug-multiplayer-tests.log), [Release 상세 로그](Release-multiplayer-tests.log). 나머지 일곱 회귀 모드의 로그도 함께 보존했다. 실제 Game 통합 검사는 별도 네이티브 모드로 수행했다.
+[Debug detailed log](Debug-multiplayer-tests.log), [Release detailed log](Release-multiplayer-tests.log). The logs of the other seven regression modes are kept as well. The real Game integration check was done in a separate native mode.
 
-## 네이티브 게임 통합
+## Native game integration
 
-31프레임 동안 두 게스트를 실제 TCP로 연결해 상대 아바타·이름과 공유 블록을 그렸다. 게스트의 실제 Game 입력/제스처 경로에서 블록 설치, 소유한 원목 선택·제작 입력 이동·판자 제작을 전송하고 호스트의 확정을 확인했다. 호스트 메뉴가 열린 동안 2틱 진행했고, 게스트가 나간 뒤 원래 개인 월드 객체·블록·인벤토리가 같음을 확인했다.
+Over 31 frames two guests were connected over real TCP and the other avatars, names and shared blocks were drawn. From the real Game input / gesture path of a guest, placing a block, selecting owned logs, moving a crafting input and crafting planks were sent and the host's confirmation was verified. 2 ticks ran while the host menu was open, and after the guest left, the original personal world object, blocks and inventory were confirmed to be the same.
 
-호스트 GPU 메시 할당9개/해제9개, 게스트9개/해제9개, 종료 후 GPU 버퍼 0개다. 새 전용 창은 loopback 임시 세션만 열며 기존 사용자 저장을 읽거나 덮어쓰지 않는다. 짧은 렌더·수명 검사이며 실제 WAN이나 장시간 안정성·지속 FPS 측정은 아니다. [원시 결과](multiplayer-smoke-results.json), [실행 로그](Release-multiplayer-smoke-test.log)
+Host GPU mesh allocation 9 / release 9, guest 9 / 9, and 0 GPU buffers after shutdown. The new dedicated window opens only a temporary loopback session and never reads or overwrites existing user saves. It is a short render / lifetime check and not a measurement of real WAN, long-run stability or sustained FPS. [Raw results](multiplayer-smoke-results.json), [run log](Release-multiplayer-smoke-test.log)
 
-![상대 플레이어와 공동 건축](multiplayer-world-preview.png)
+![Another player and shared building](multiplayer-world-preview.png)
 
-![게스트 인벤토리·제작 확정](multiplayer-inventory-preview.png)
+![Guest inventory and crafting confirmed](multiplayer-inventory-preview.png)
 
-## 실제 호스트·두 참가자 CPU/전송 측정
+## Real host + two guests CPU / transfer measurement
 
-실제 경과 시간으로 60Hz 드라이버와 20TPS를 누적했다. 준비250ms 뒤, 변경240프레임과 유휴120프레임을 측정했다. CPU 시간은 월드 틱·요청 제출·호스트/클라이언트 Pump를 포함하고 프레임 간 대기는 제외한다. 파일 I/O·GPU·WAN 지연을 포함하지 않는다.
+A 60 Hz driver and 20 TPS were accumulated over real elapsed time. After 250 ms of preparation, 240 frames of changes and 120 idle frames were measured. CPU time includes the world tick, request submission and host / client Pump, and excludes the wait between frames. It includes no file I/O, GPU or WAN latency.
 
-| 항목 | 변경 구간 | 유휴 구간 |
+| Item | Change phase | Idle phase |
 |---|---:|---:|
-| 실제 경과 시간 | 4.0007003초 | 2.0010972초 |
-| 틱 | 실제80 = 기대80 | 실제40 = 기대40 |
-| 버린 시뮬레이션 시간 | 0초 | 0초 |
-| CPU P50 / P95 / P99 | 0.2998 / 3.4273 / 6.4130ms | 0.1537 / 0.3378 / 0.4839ms |
-| 최대 CPU 시간 | 36.5987ms | 0.7629ms |
-| 두 참가자 합산 송신/수신 바이트 | 21,647 / 1,313,731B | 8,636 / 478,720B |
-| 청크/상태 메시지 | 36 / 140 | 0 / 68 |
-| 전체 스레드 관리 할당 | 56,393,312B | 20,476,936B |
+| Real elapsed time | 4.0007003 s | 2.0010972 s |
+| Ticks | actual 80 = expected 80 | actual 40 = expected 40 |
+| Discarded simulation time | 0 s | 0 s |
+| CPU P50 / P95 / P99 | 0.2998 / 3.4273 / 6.4130 ms | 0.1537 / 0.3378 / 0.4839 ms |
+| Max CPU time | 36.5987 ms | 0.7629 ms |
+| Sent / received bytes summed over both guests | 21,647 / 1,313,731 B | 8,636 / 478,720 B |
+| Chunk / state messages | 36 / 140 | 0 / 68 |
+| Managed allocation of all threads | 56,393,312 B | 20,476,936 B |
 
-설치·채굴10회와 스위치8회의 요청 18개가 모두 승인되고, 실제 편집 수량과 다른 참가자/호스트의 소지품 보존을 검증했다. 관측 최대 청크 전송은 Pump당2개, 클라이언트 수신 큐 표본은2메시지·15,836B였다. 유휴 구간의 변경 없는 청크 재전송은0개다. 상태는 평상시 50ms 주기로 보내며 명령 확정 후 추가 전송한다.  표의 수신/송신량은 4바이트 prefix를 포함하고 TCP/IP 헤더는 제외한다. 백그라운드 경계 메시지는 측정 구간을 넘나들 수 있다. 모든 클라이언트와 리스너 소켓이 종료됐다. [원시 결과](multiplayer-session-benchmark-results.json)
+All 18 requests, 10 placings / mining and 8 switch actions, were approved, and the real edit counts and the preservation of the other guest's / host's belongings were verified. The observed maximum chunk transfer was 2 per Pump, and the client receive-queue sample was 2 messages · 15,836 B. Unchanged chunks were resent 0 times in the idle phase. State is sent at a 50 ms period normally and additionally after a command is confirmed. The received / sent amounts in the table include the 4-byte prefix and exclude TCP/IP headers. Background border messages can cross the measurement window. All client and listener sockets were closed. [Raw results](multiplayer-session-benchmark-results.json)
 
-추가로 4096셀 청크와 확인 응답을 20회 준비 후200회 실제 왕복했다. 모두 디코딩해 비교했고 총 애플리케이션1,683,000B, P50 3.6538ms / P95 4.3232ms / P99 4.6509ms, 최대5.6526ms, 전체 스레드 관리 할당39,055,000B였다. 1ms 소유 스레드 폴링과 JSON·스케줄링을 포함하며 네트워크 RTT만의 측정은 아니다. [원시 결과](multiplayer-benchmark-results.json)
+In addition, 4096-cell chunks and acknowledgements were really exchanged 200 times after 20 warm-up runs. All were decoded and compared, with 1,683,000 B of application data in total, P50 3.6538 ms / P95 4.3232 ms / P99 4.6509 ms, max 5.6526 ms and 39,055,000 B of managed allocation on all threads. It includes 1 ms owner-thread polling, JSON and scheduling and is not a measurement of the network RTT alone. [Raw results](multiplayer-benchmark-results.json)
 
-기존 메시·회로·물리·저장·스트리밍·낙하·인벤토리 벤치마크도 통과했다. 메모리 할당 합계는 상주 메모리·누수 부재를 증명하지 않는다.
+The existing mesh, circuit, physics, storage, streaming, falling and inventory benchmarks passed too. The total memory allocation does not prove resident memory or the absence of leaks.
 
-## 구현 한도와 미검증 범위
+## Implementation limits and unverified scope
 
-- IPv4/LAN 또는 호스트까지 연결 가능한 직접 TCP가 필요하다. 외부 PC·인터넷/공유기·포트 전달 환경은 이번에 실측하지 않았다. 프로그램이 방화벽/공유기를 자동 변경하지 않는다.
-- 친구 초대·로비·전용 서버 서비스·TLS·호스트 이전은 없다. 호스트를 닫으면 세션이 끝난다. 공유 비밀번호와 개인 프로필은 이 버전의 접속/소지품 복원 경계다.
-- 이동은 클라이언트에서 표시하고 호스트가 누적 이동·로드 상태·쓸림 충돌을 검사한다. 서버가 모든 입력을 물리적으로 재시뮬레이션하는 예측/재조정이나 전문 치트 방지는 아니다. 채굴의 첫 요청은 사거리/블록을 확인하고 승인할 수 있으며 후속 요청은 쿨다운으로 제한한다.
-- PvP·아바타 간 물리 충돌·채팅·스킨은 없다. 블록 설치/낙하의 플레이어 겹침은 검사한다. 일반 엔티티와 pickup 투척 물리는 후속 범위다.
-- 참가자마다 기본 청크 반경2열(5×5열), 소지품 프로필 저장 최대128개다. 프로토콜은8MiB 프레임·128메시지/16MiB 큐를 제한하고, 느린/잘못된 연결은 종료한다.
-- 입력 처리는 Pump당 전역64메시지/약4ms 문턱·참가자당8개, 반복 제작은 요청당64회, 청크는 참가자당2개/전체8개로 제한한다. 한 명령의 완료 시간까지 강제로 중단하는 실시간 스케줄러는 아니다.
-- 로컬 Windows에서 검증했다. 양 OS 헤드리스 CI와 Linux 네이티브 명령을 추가했으나 원격 CI는 실행하지 않았다. 새 의존성은 추가하지 않았다. Phase06 조명·낮밤과 이후 일반 엔티티를 완료로 표시하지 않는다.
+- IPv4 / LAN or a direct TCP path that reaches the host is needed. External PCs, the internet / routers and port-forwarding setups were not measured this time. The program never changes the firewall / router automatically.
+- Friend invitations, lobbies, dedicated-server services, TLS and host migration do not exist. Closing the host ends the session. The shared password and personal profile are the access / belongings-restoration boundary of this version.
+- Movement is shown on the client, and the host checks cumulative movement, load state and sliding collisions. It is not prediction / reconciliation in which the server physically re-simulates every input, nor a professional anti-cheat. The first mining request can be approved after checking reach / block, and later requests are limited by a cooldown.
+- There is no PvP, physical collision between avatars or chat. (Skins were added later.) Player overlap is checked for block placing / falling. General entities and pickup throwing physics are later scope.
+- Each guest has a default chunk radius of 2 columns (5×5 columns) and at most 128 stored belongings profiles. The protocol limits 8 MiB frames and a 128-message / 16 MiB queue, and a slow / invalid connection is closed.
+- Input handling is limited to a global threshold of 64 messages / about 4 ms per Pump, 8 per guest, repeated crafting of 64 per request, and chunks of 2 per guest / 8 in total. It is not a real-time scheduler that forcibly interrupts the completion time of one command.
+- This was verified on local Windows. Headless CI for both OS and a Linux native command were added, but remote CI was not run. No new dependency was added. Phase 06 lighting / day-night and later general entities are not marked as done.
 
-## 재현
+## Reproduction
 
 ```powershell
 ./scripts/validate.ps1 -Configuration Debug -OutputDirectory artifacts/multiplayer-debug
 ./scripts/validate.ps1 -Configuration Release -OutputDirectory artifacts/multiplayer-release -Benchmarks -Graphics
 ```
 
-개별 실행: `--multiplayer-tests`, `--multiplayer-benchmark`, `--multiplayer-session-benchmark`, `--multiplayer-smoke-test`. 실제 플레이는 **F8 → HOST WORLD / JOIN BY IP**다. 기본 TCP 포트는25565다.
+Individual runs: `--multiplayer-tests`, `--multiplayer-benchmark`, `--multiplayer-session-benchmark`, `--multiplayer-smoke-test`. Real play is **F8 → HOST WORLD / JOIN BY IP**. The default TCP port is 25565.

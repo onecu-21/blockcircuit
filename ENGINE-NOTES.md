@@ -1,91 +1,93 @@
-# Block Circuit 엔진 노트
+# Block Circuit engine notes
 
-## 이번 구현의 범위
+> Several sections below are historical records written at the time (OpenGL / raylib, .NET 8, a finite 40×28×40 world, 20-tick additions of October 2026). The rendering layer is now Vulkan and the world streams; the current contracts are in `docs/`. Each section says what it records.
 
-P0는 178종 블록 게임의 월드 저장 구조, 메시 생성, GPU 캐시와 블록 선택 레이캐스트를 개선한 단계입니다. 이번 추가 개발은 그 위에 고정 틱 시뮬레이션, 증분 회로 계산, 편집 이력, 비행과 설정을 더합니다. 플레이 영역은 **40×28×40**, 청크 크기는 **16×16×16**으로 유지합니다.
+## Scope of this implementation
 
-| 단계 | 범위 | 현재 상태 |
+P0 was the stage that improved the world storage structure, mesh generation, GPU cache and block-selection raycast of the 178-block game. This additional development adds a fixed-tick simulation, incremental circuit calculation, edit history, flight and settings on top of it. The play area is kept at **40×28×40** and the chunk size at **16×16×16**.
+
+| Stage | Scope | Status |
 |---|---|---|
-| P0 | 청크 저장, 변경 추적, 캐시된 GPU 메시, 그리디 병합, 프러스텀 컬링, DDA, 검증·계측 | 기존 구현 유지 |
-| P1 | 플레이어 주변 청크 스트리밍, 생성 작업 분산, 무한 월드 | 후속 단계; 미구현 |
-| P2의 이번 범위 | 고정 20틱과 영향을 받은 회로망의 신호 갱신 | 이번 추가 개발 |
-| 게임플레이 | 실행 취소·다시 실행, 충돌 비행, 회로 디버그, 설정·퀵바 저장 | 이번 추가 개발 |
+| P0 | chunk storage, change tracking, cached GPU meshes, greedy merging, frustum culling, DDA, verification and instrumentation | existing implementation kept |
+| P1 | chunk streaming around the player, spreading generation work, infinite world | later stage; not implemented (done later in Phase 04, see [docs/streaming.md](docs/streaming.md)) |
+| P2 in this scope | fixed 20 ticks and signal updates of the affected circuit networks | this additional development |
+| Gameplay | undo / redo, flight with collision, circuit debug, saving settings and hotbar | this additional development |
 
-청크 주소와 내부 저장소는 음수 좌표도 지원하지만 게임의 이동·설치 범위를 확장하지는 않습니다. 회로 부품은 레버·전선·램프입니다. 리피터·피스톤 같은 새 부품이나 무한 월드 스트리밍은 이번 범위에 포함되지 않습니다.
+Chunk addresses and the internal store also support negative coordinates, but the game's movement / placement range is not widened. The circuit parts are lever, wire and lamp. New parts such as repeaters and pistons, and streaming of an infinite world, are not part of this scope.
 
-## 고정 틱과 플레이어 물리
+## Fixed ticks and player physics
 
-`Program.cs`는 실행 모드를 선택하고, 게임 루프와 화면은 `Core/Game.cs` 및 기능별 부분 클래스로 나눕니다. `Core/GameClock.cs`는 렌더링 FPS와 독립적인 **초당 20틱**을 누적 시간으로 실행합니다. 한 프레임의 입력 시간을 최대 250 ms로 제한하고 따라잡기 틱도 최대 8회로 제한합니다. 초과한 시간은 버리고 `DroppedSeconds`에 기록하므로 긴 정지 뒤에 많은 시뮬레이션을 한꺼번에 실행하지 않습니다. 일시정지·라이브러리·설정·월드 불러오기에서는 누적 시간을 초기화합니다.
+`Program.cs` selects the run mode, and the game loop and screens are split into `Core/Game.cs` and per-feature partial classes. `Core/GameClock.cs` runs **20 ticks per second** from accumulated time, independent of render FPS. The input time of one frame is capped at 250 ms and catch-up ticks at 8. The excess time is discarded and recorded in `DroppedSeconds`, so a long stall never runs a lot of simulation at once. Pausing, the library, settings and loading a world reset the accumulated time.
 
-`Physics/PlayerBody.cs`는 입력이나 그래픽 API를 사용하지 않고 고정 시간 간격으로 걷기, 중력, 점프와 비행을 계산합니다. `Physics/CollisionSystem.cs`는 플레이어의 이동 구간과 블록을 비교하고 X·Z·Y 순서로 충돌을 해결합니다. **F**로 비행을 전환해도 벽·바닥·월드 경계와의 충돌은 유지하며, 비행 중에는 중력을 적용하지 않습니다. 높이 상한은 발 위치 기준 `World.Height + 8`입니다.
+`Physics/PlayerBody.cs` calculates walking, gravity, jumping and flight at a fixed time step without using input or graphics APIs. `Physics/CollisionSystem.cs` compares the player's movement segment with blocks and resolves collisions in X, Z, Y order. Toggling flight keeps collision with walls, floors and the world boundary, and gravity is not applied while flying. The height limit is `World.Height + 8` measured at the foot position.
 
-게임의 설치·광질·레버 조작과 편집 이력 명령은 시뮬레이션 틱에서 처리합니다. **F3**으로 틱과 메시 통계를, **F4**로 회로 상태와 신호 세기를 확인할 수 있습니다.
+Placing, mining, lever actions and edit-history commands are processed in the simulation tick. **F3** shows tick and mesh statistics and **F4** shows circuit state and signal strength.
 
-현재 .NET 10 기반 20 TPS 물리 프로필·입력 버퍼·검증 결과는 [docs/physics.md](docs/physics.md)에 정리했습니다. 아래 과거 .NET 8 측정은 해당 당시 결과로 보존합니다.
+The current .NET 10 based 20 TPS physics profile, input buffer and verification results are in [docs/physics.md](docs/physics.md). The older .NET 8 measurements below are kept as the results of that time.
 
-현재 Registry·정수 블록 ID·청크 저장 구조는 [docs/registries.md](docs/registries.md)와 [docs/storage.md](docs/storage.md)를 따릅니다. 아래 P0 저장 구조와 과거 측정은 당시 기록입니다.
+The current Registry, integer block IDs and chunk storage follow [docs/registries.md](docs/registries.md) and [docs/storage.md](docs/storage.md). The P0 storage structure and old measurements below are records of that time.
 
-## 회로망 캐시와 변경 이벤트
+## Circuit network cache and change events
 
-`Circuits/CircuitSystem.cs`는 레버·전선·램프의 인접 관계와 연결된 부품 집합을 캐시합니다. 블록 변경과 레버 전환을 이벤트로 기록한 뒤, 영향을 받은 회로망만 평가합니다. 레버만 바뀌면 해당 연결 집합을 재평가하고, 부품 추가·제거로 연결 구조가 바뀌면 관련된 기존 집합을 나누거나 합칩니다. 같은 처리 구간의 여러 블록 이벤트는 최종 블록 상태를 기준으로 반영합니다.
+`Circuits/CircuitSystem.cs` caches the adjacency of levers, wires and lamps and the sets of connected parts. Block changes and lever toggles are recorded as events and only the affected networks are evaluated. If only a lever changes, that connected set is re-evaluated, and if adding / removing a part changes the connection structure, the related existing sets are split or merged. Several block events in the same processing window are applied based on the final block state.
 
-연결 집합에는 면으로 인접한 회로 부품이 포함되지만 **램프는 신호를 전달하지 않는 종단**입니다. 켜진 레버가 세기 15를 내보내고 전선·램프 한 칸마다 1씩 감소하는 기존 규칙을 유지합니다. 전원 변경은 관련 셀에만 적용하며 실제 세기가 달라진 셀의 청크를 갱신 대상으로 표시합니다.
+A connected set includes face-adjacent circuit parts, but **a lamp is a terminal that does not pass the signal on**. The existing rule is kept: a powered lever emits strength 15, which drops by 1 per wire or lamp. Power changes are applied only to the related cells, and the chunks of cells whose real strength changed are marked for refresh.
 
-관계없는 일반 블록 편집은 회로망을 다시 계산하지 않습니다. 월드 생성·불러오기와 외부에서 공개 상태를 직접 수정한 뒤에는 전체 `Rebuild` 경로를 사용합니다. 따라서 큰 하나의 회로망 안에서 편집하면 그 회로망 전체를 평가할 수 있으며, 작업 단위는 개별 전선보다 **영향을 받은 연결 집합**입니다.
+Unrelated ordinary block edits do not recompute the circuit network. After world generation, loading, and directly modifying public state from outside, use the full `Rebuild` path. So an edit inside one big network may evaluate the whole network; the unit of work is the **affected connected set** rather than an individual wire.
 
-F4에는 회로망 수, 부품 수, 최근 갱신한 회로망·셀 수, 대기 이벤트, 바라보는 부품의 신호와 편집 이력 수를 표시합니다. 가까운 부품에 신호 값을 덧붙이며, 디버그의 회로망 ID는 저장되는 식별자가 아닙니다.
+F4 shows the number of networks, number of parts, the networks / cells updated recently, pending events, the signal of the part you look at and the number of edit-history entries. It annotates nearby parts with signal values, and the network ID in the debug view is not a saved identifier.
 
-## 편집 이력과 설정
+## Edit history and settings
 
-성공한 광질·설치·레버 전환을 최대 **128개 트랜잭션**으로 보관합니다. 받침 채굴로 함께 회수한 전선·레버도 같은 트랜잭션에 포함하며, 블록·레버 상태와 인벤토리 증감량을 함께 되돌립니다. 새 편집은 다시 실행 기록을 지우고, 성공한 월드 불러오기는 두 기록을 초기화합니다. 실패한 작업은 기록하지 않습니다. 이력은 실행 중에만 유지합니다.
+Up to **128 transactions** of successful mining, placing and lever toggles are kept. Wires and levers recovered together when their support is mined are included in the same transaction, and the block / lever state and the inventory count changes are undone together. A new edit clears the redo history, and a successful world load resets both. Failed actions are not recorded. The history lives only while running.
 
-실행 취소·다시 실행은 전체 변경 내용을 먼저 검사합니다. 복원할 블록이 플레이어와 겹치거나, 인벤토리 수량 또는 현재 셀 상태가 맞지 않으면 아무 변경도 적용하지 않습니다. 도구·테스트에서 저수준 `Set`으로 실제 블록을 바꾸면 충돌하는 이력을 재생하지 않도록 기록을 초기화합니다.
+Undo / redo first checks the whole change. If the block to restore overlaps the player, or the inventory count or the current cell state does not match, nothing is applied. When a tool or test changes real blocks with the low-level `Set`, the history is reset so conflicting history is never replayed.
 
-`Core/GameSettings.cs`는 FPS 제한, 시야각, 마우스 감도, 그리기 거리, 퀵바 9칸과 선택 슬롯을 `settings.json`에 저장합니다. 값의 범위를 검사하고 잘못된 퀵바 슬롯은 해당 기본 슬롯으로 대체합니다. 읽을 수 없는 설정 또는 지원하지 않는 버전은 기본값과 안내 메시지로 처리하며, 설정 파일이 없는 첫 실행에는 기본값을 사용합니다. 저장은 임시 파일을 쓴 뒤 교체합니다.
+`Core/GameSettings.cs` saves the FPS limit, field of view, mouse sensitivity, draw distance, the 9 hotbar slots and the selected slot to `settings.json`. It checks value ranges and replaces an invalid hotbar slot with that default slot. Unreadable settings or an unsupported version are handled with defaults and a notice, and the first run without a settings file uses the defaults. Saving writes a temporary file and then replaces.
 
-**F10**의 변경은 즉시 적용하고 **SAVE**는 다음 실행에도 유지하도록 기록합니다. Ctrl+S와 정상 종료에서도 월드·설정을 저장합니다. 월드, 설정과 `game.log`는 같은 사용자 데이터 폴더에 있습니다. `Core/GameLog.cs`는 UTC 시각·이벤트·메시지를 한 줄씩 추가하며 로그 기록 실패가 게임을 중단하지 않도록 처리합니다.
+Changes in **F10** apply immediately and **SAVE** records them so they persist to the next run. Ctrl+S and a normal exit also save the world and settings. The world, settings and `game.log` are in the same user data folder. `Core/GameLog.cs` appends one line per UTC time, event and message, and handles failures so that a log write failure never stops the game.
 
-## 월드 저장과 변경 추적 — P0 기록
+## World storage and change tracking — P0 record
 
-- `World/ChunkCoord.cs`: 월드 좌표를 청크 주소와 0–15의 로컬 좌표로 변환합니다. 음수는 내림 나눗셈으로 처리합니다.
-- `World/Chunk.cs`: 비어 있지 않은 청크에만 4,096바이트 블록 배열을 할당합니다. 마지막 블록을 제거하면 배열을 해제합니다.
-- `World/ChunkManager.cs`: 비어 있지 않은 청크를 희소 딕셔너리로 관리하고, 실제 변경이 생긴 청크의 리비전을 올립니다.
-- `World.cs`: 게임의 유한 영역, 지형, 인벤토리, 회로와 저장 파일을 관리합니다.
+- `World/ChunkCoord.cs`: converts a world coordinate to a chunk address and a local coordinate 0–15. Negatives use floor division.
+- `World/Chunk.cs`: allocates a 4,096-byte block array only for non-empty chunks. Removing the last block frees the array.
+- `World/ChunkManager.cs`: manages non-empty chunks as a sparse dictionary and bumps the revision of a chunk where a real change occurred.
+- `World.cs`: manages the game's finite area, terrain, inventory, circuits and the save file.
 
-블록을 바꾸면 해당 청크를 갱신 대상으로 표시합니다. 청크 면 경계의 블록을 바꾸면 그 면을 공유하는 기존 이웃 청크도 표시합니다. 모서리나 꼭짓점에서는 해당되는 면 이웃을 모두 표시하며, 대각선 청크는 포함하지 않습니다. 같은 블록을 다시 설정하면 리비전이 바뀌지 않습니다. 청크 자체를 제거하면 여섯 면 이웃을 갱신 대상으로 표시합니다.
+Changing a block marks that chunk for refresh. Changing a block on a chunk face boundary also marks the existing neighbor chunk that shares the face. At edges or corners, all the applicable face neighbors are marked, and diagonal chunks are not included. Setting the same block again does not change the revision. Removing a chunk itself marks its six face neighbors for refresh.
 
-메시 생성은 청크와 그 둘레 한 블록 두께의 이웃을 읽습니다. 따라서 청크 사이에 가려진 면이 중복 생성되지 않으며, 경계 블록을 캐면 옆 청크의 드러난 면도 갱신됩니다. 램프 전원 상태가 바뀔 때도 램프가 속한 청크의 외형을 갱신합니다.
+Mesh generation reads the chunk and its neighbors one block thick around it. So hidden faces between chunks are not generated twice, and mining a boundary block also refreshes the newly exposed face of the next chunk. When a lamp's power state changes, the appearance of the chunk the lamp belongs to is refreshed as well.
 
-## 메시 생성과 그리기 — P0 기록
+## Mesh generation and drawing — P0 record
 
-`Rendering/ChunkMesher.cs`는 그래픽 컨텍스트 없이 CPU 메시를 생성합니다. 가려진 면을 제거한 뒤 같은 재질의 인접한 면을 직사각형으로 합칩니다. 병합 키는 블록 ID, 텍스처 변형, 면 방향, 밝기, 투명도 속성과 전원 상태를 포함하므로 외형이 다른 면은 합치지 않습니다.
+`Rendering/ChunkMesher.cs` generates CPU meshes without a graphics context. After removing hidden faces it merges adjacent faces of the same material into rectangles. The merge key includes block ID, texture variant, face direction, brightness, transparency attributes and power state, so faces with different appearances are not merged.
 
-병합한 면의 UV는 블록 단위로 늘리고, 셰이더가 텍스처 아틀라스의 해당 타일을 반복합니다. 큰 면에서도 블록 한 칸마다 무늬가 반복됩니다. 불투명 메시와 반투명 메시는 별도로 캐시합니다. 전선과 레버는 작은 동적 모델 목록으로 처리합니다.
+The UV of a merged face is stretched in block units, and the shader repeats the matching tile of the texture atlas, so the pattern repeats every block even on a large face. Opaque and translucent meshes are cached separately. Wires and levers are handled as a small dynamic list of models.
 
-`Rendering/ChunkMesh.cs`는 청크의 GPU 버퍼를 보관합니다. 리비전이 바뀐 청크만 CPU 메시를 다시 만들고 GPU로 전송합니다. 기존 용량 안의 변경은 같은 버퍼를 재사용하고, 용량을 넘을 때만 더 큰 버퍼를 할당합니다. 메시의 활성 정점 수가 0이 되면 다시 쓸 수 있도록 용량은 유지하지만 그리기와 업로드는 생략합니다. 청크 제거, 월드 교체와 렌더러 종료 시 소유한 GPU 메시를 해제합니다. GPU 작업은 렌더링 스레드에서 수행합니다.
+`Rendering/ChunkMesh.cs` keeps the chunk's GPU buffers. Only chunks whose revision changed rebuild their CPU mesh and send it to the GPU. A change within the existing capacity reuses the same buffer and a bigger buffer is allocated only when the capacity is exceeded. When the active vertex count of a mesh becomes 0 the capacity is kept for rewriting but drawing and upload are skipped. The owned GPU mesh is released on chunk removal, world replacement and renderer shutdown. GPU work is done on the rendering thread.
 
-`Rendering/FrustumCuller.cs`는 카메라의 여섯 평면과 청크의 경계 상자를 비교해 화면 밖 청크의 그리기를 생략합니다. 시야 경계와 교차하는 청크는 유지합니다.
+`Rendering/FrustumCuller.cs` compares the camera's six planes with the chunk bounding boxes and skips drawing of chunks outside the view. Chunks that intersect the view boundary are kept.
 
-반투명 청크는 카메라에서 먼 순서로 그립니다. **청크 안의 면을 매 프레임 깊이순으로 다시 정렬하지 않으므로**, 유리 등이 겹친 복잡한 구조에서는 투명도 표시가 부정확할 수 있습니다. 불투명·반투명 메시 분리와 청크 정렬까지가 현재 범위입니다.
+Translucent chunks are drawn from far to near of the camera. **Faces inside a chunk are not re-sorted by depth every frame**, so the display of transparency can be inaccurate in complex structures where glass overlaps. Separating opaque / translucent meshes and sorting chunks is the current scope.
 
-## DDA 블록 선택
+## DDA block selection
 
-`Physics/VoxelRaycaster.cs`는 일정 간격으로 샘플링하는 대신 광선이 다음 복셀 경계를 통과하는 지점을 계산합니다.
+`Physics/VoxelRaycaster.cs` computes the points where the ray crosses the next voxel boundary instead of sampling at fixed intervals.
 
-- 입력 방향을 정규화하므로 사거리의 단위는 월드 거리입니다.
-- 시작 셀은 각 좌표의 내림값입니다. 시작 셀이 블록이면 `Hit`과 `Previous` 모두 시작 셀을 반환합니다.
-- 정수 경계에서 음수 방향으로 출발하면 거리 0에서 다음 셀로 넘어갑니다.
-- 여러 축의 경계를 동시에 통과하면 **X → Y → Z** 순서로 각 중간 셀을 검사합니다. 설치 대상인 `Previous`가 충돌 셀과 면으로 인접하도록 유지합니다.
-- 정확히 사거리 끝에 있는 경계도 포함하며, 끝을 넘은 셀은 검사하지 않습니다.
-- 0 방향, 유한하지 않은 입력, 0 이하 사거리는 충돌 없음으로 처리합니다.
+- The input direction is normalized, so the unit of range is world distance.
+- The start cell is the floor of each coordinate. If the start cell is a block, both `Hit` and `Previous` return the start cell.
+- Starting in a negative direction from an integer boundary moves to the next cell at distance 0.
+- When the ray crosses several axis boundaries at once, each intermediate cell is checked in **X → Y → Z** order. This keeps `Previous`, the placement target, face-adjacent to the colliding cell.
+- A boundary exactly at the end of the range is included, and cells beyond the end are not checked.
+- A zero direction, non-finite input and a range of 0 or less are treated as no collision.
 
-## 저장 호환성 — P0 기록
+## Save compatibility — P0 record
 
-저장 시에는 청크에서 기존 **40×28×40 배열 스냅샷**을 만들고, 로드 시에는 검증한 배열을 청크 저장소로 변환합니다. 런타임의 청크 구조를 저장 파일에 그대로 노출하지 않습니다.
+When saving, the existing **40×28×40 array snapshot** is made from the chunks, and when loading, the validated array is converted into the chunk store. The runtime chunk structure is not exposed in the save file as it is.
 
-기존 v1/v2 저장 형식과 블록 ID를 유지합니다. v1의 기존 지형·회로·수량을 보존하면서 새 블록 170종을 128개씩 지급하고, v2의 블록 수량은 그대로 복원합니다. 새로 저장하는 형식은 v2입니다. 불러오기 실패 시 기존 월드를 유지하며, 성공 시 이전 월드의 GPU 캐시를 교체하고 편집 기록을 초기화합니다. 퀵바와 선택 슬롯은 별도 `settings.json`에서 유지합니다.
+The existing v1 / v2 save format and block IDs are kept. For v1, the existing terrain, circuits and counts are kept and the 170 new blocks are given 128 each, while v2 block counts are restored as they are. The newly saved format is v2. If loading fails the existing world is kept, and on success the previous world's GPU cache is replaced and the edit history reset. The hotbar and selected slot are kept in the separate `settings.json`. (The current save format is v4; see [docs/storage.md](docs/storage.md).)
 
-## 검증과 계측
+## Verification and instrumentation
 
 ```bash
 dotnet build -c Release
@@ -98,78 +100,76 @@ dotnet run -c Release -- --engine-smoke-test
 dotnet run -c Release -- --gameplay-smoke-test
 ```
 
-`--self-test`의 기존 45개 검사는 게임 규칙과 저장 호환성을 다룹니다. `--engine-tests`의 41개 검사는 청크 좌표·경계 갱신, 메시 생성·병합, 컬링, DDA와 청크 저장 복원 등 엔진 규칙을 그래픽 창 없이 확인합니다. `--gameplay-tests`의 48개 검사는 고정 시간 간격, 충돌·비행, 실행 취소·다시 실행, 회로 계산과 설정 파일을 확인합니다. **총 134개 검사가 통과**했습니다.
+The 45 existing checks of `--self-test` cover game rules and save compatibility. The 41 checks of `--engine-tests` verify engine rules without a graphics window: chunk coordinates and border refresh, mesh generation and merging, culling, DDA and chunk save restore. The 48 checks of `--gameplay-tests` verify the fixed time step, collision / flight, undo / redo, circuit calculation and the settings file. **134 checks in total passed.**
 
-`--benchmark`는 CPU 메시 생성과 반복 편집 작업을 수행하고 **`benchmark-results.json`**을 생성합니다. 이 결과는 해당 환경의 CPU 작업량과 메시 크기를 비교하는 자료입니다. 실제 GPU의 FPS, 프레임 지연 또는 대규모 스트리밍 성능을 의미하지 않습니다.
+`--benchmark` runs CPU mesh generation and repeated editing and produces **`benchmark-results.json`**. This result compares CPU work and mesh size in that environment. It does not mean real GPU FPS, frame latency or large-scale streaming performance.
 
-`--circuit-benchmark`는 회로 계산 부하를 측정하고 **`circuit-benchmark-results.json`**을 생성합니다. 회로 갱신 범위와 계산량을 비교하는 CPU 측정입니다.
+`--circuit-benchmark` measures the circuit calculation load and produces **`circuit-benchmark-results.json`**. It is a CPU measurement comparing the update range and amount of computation of circuits.
 
-`--engine-smoke-test`에는 실제 OpenGL 컨텍스트가 필요합니다. 정지 장면에서 메시를 다시 만들거나 GPU로 전송하지 않는지, 내부·경계 편집이 필요한 청크를 갱신하는지, 램프 전원 변경이 메시를 갱신하는지, 청크 제거와 월드 재로딩이 GPU 자원을 해제하는지를 확인합니다. 결과는 **`engine-smoke-results.json`**에 기록합니다.
+`--engine-smoke-test` needs a real graphics context. It checks that a still scene neither rebuilds meshes nor transfers to the GPU, that interior / border edits update the needed chunks, that a lamp power change updates the mesh, and that chunk removal and world reloading release GPU resources. The result is recorded in **`engine-smoke-results.json`**.
 
-`--gameplay-smoke-test`는 OpenGL 게임 화면에서 틱에 대기시킨 설치·실행 취소·다시 실행, 레버와 램프 전원, 충돌 비행, 설정 화면의 일시정지와 퀵바 설정 복원을 검사합니다. **`gameplay-smoke-results.json`** 및 **`gameplay-preview.png`**를 생성하며, 스모크 테스트는 사용자의 월드나 설정을 불러오거나 저장하지 않습니다.
+`--gameplay-smoke-test` checks, on the game screen, placing queued into a tick, undo / redo, lever and lamp power, flight with collision, pausing on the settings screen and restoring the hotbar settings. It produces **`gameplay-smoke-results.json`** and **`gameplay-preview.png`**, and smoke tests never load or save the user's world or settings.
 
-실행 중 **F3**으로 엔진 디버그 정보를 켜거나 끌 수 있습니다. 청크·메시·업로드 통계로 정지 장면과 편집 직후의 작업량을 비교할 수 있습니다. 측정 결과는 환경마다 달라지며 Windows 배포본은 실제 Windows에서 실행 검증하지 않았습니다.
+While running, **F3** turns the engine debug info on or off. The chunk, mesh and upload statistics let you compare the work of a still scene and right after an edit. Measurement results differ by environment.
 
-## 회로·게임플레이 측정 결과 — 2026-10-11
+## Circuit and gameplay measurements — 2026-10-11
 
-.NET 8.0.31에서 **독립된 회로망 60개**를 만들고 한 레버를 반복 전환했습니다. 각 회로망은 레버 1개·전선 4개·램프 1개로 구성되며 처음에는 모든 레버가 켜져 있습니다. 준비 실행 후 **200회 전환을 5번 측정한 중앙값**은 다음과 같습니다. 원본은 [circuit-benchmark-results.json](circuit-benchmark-results.json)에 있습니다.
+On .NET 8.0.31, **60 independent circuit networks** were built and one lever was toggled repeatedly. Each network has 1 lever, 4 wires and 1 lamp, and all levers are on at first. After a warm-up run, the **median of measuring 200 toggles 5 times** is as follows. The original is in [circuit-benchmark-results.json](circuit-benchmark-results.json).
 
-| 항목 | 영향받은 회로망 갱신 | 독립 참조 구현의 전체 BFS |
+| Item | Update of affected network | Full BFS of the independent reference |
 |---|---:|---:|
-| 200회 전환의 CPU 시간 | 1.2566 ms | 49.7496 ms |
-| 200회 전환의 관리 메모리 할당 | 351,240 B | 4,792,040 B |
+| CPU time of 200 toggles | 1.2566 ms | 49.7496 ms |
+| Managed allocation of 200 toggles | 351,240 B | 4,792,040 B |
 
-증분 측정에는 `World.Toggle`의 편집 이력 처리도 포함하며, 참조 측정은 전원 전환과 독립적인 전체 BFS를 수행합니다. 1,000회 전환에서 회로망 갱신은 **1,000회**, 관계없는 돌 블록 편집에서는 **0회**였고 최종 전원 결과는 참조 구현과 일치했습니다. 이 값은 해당 회로 배치의 CPU 측정이며 FPS 개선율을 의미하지 않습니다.
+The incremental measurement includes the edit-history handling of `World.Toggle`, and the reference measurement does a full BFS independent of the power toggle. In 1,000 toggles there were **1,000** network updates and **0** for unrelated stone edits, and the final power result matched the reference. This value is a CPU measurement for that circuit layout and does not mean an FPS improvement rate.
 
-JSON의 방문 셀 카운터는 정의가 다릅니다. 증분 방식은 램프·꺼진 레버도 포함한 영향받은 집합의 셀을 세고, 참조 BFS는 큐에서 꺼낸 전원·전선 셀을 셉니다. 따라서 보고서의 방문 셀 감소율을 정확한 CPU 작업 감소율로 해석하지 않습니다.
+The visited-cell counters in the JSON are defined differently. The incremental method counts the cells of the affected set including lamps and off levers, and the reference BFS counts the powered / wire cells taken from the queue. So the reduction rate of visited cells in the report is not interpreted as an exact reduction of CPU work.
 
-실제 OpenGL 게임플레이 검사 **9개**가 **90프레임·75고정 틱**에서 통과했습니다. 설치와 수량 차감, 실행 취소·다시 실행, 램프 전원 복원, 충돌 비행, 설정 화면의 시뮬레이션 정지와 퀵바 저장 복원을 확인했습니다. 결과는 [gameplay-smoke-results.json](gameplay-smoke-results.json)에 있습니다.
+**9** real OpenGL gameplay checks passed over **90 frames and 75 fixed ticks**. They confirmed placing and count deduction, undo / redo, lamp power restoration, flight with collision, simulation stop on the settings screen and hotbar save restore. The result is in [gameplay-smoke-results.json](gameplay-smoke-results.json).
 
-GPU 엔진 검사도 다시 통과했습니다. 125프레임 중 118개 정지 프레임에서 메시 생성·GPU 업로드가 모두 0회였고, 내부 편집·경계 편집·전원 변경 시 필요한 청크만 갱신했습니다. 청크 제거·월드 재로딩·종료 시 GPU 자원 해제도 확인했습니다.
+The GPU engine check also passed again. In 118 still frames out of 125, mesh generation and GPU upload were 0, and only the needed chunks were refreshed on interior edits, border edits and power changes. GPU resource release at chunk removal, world reloading and shutdown was also confirmed.
 
-## P0 기준 측정 결과 — 2026-10-08
+## P0 baseline measurements — 2026-10-08
 
-아래는 **P0 엔진 구현 당시의 기준 측정값**입니다. 후속 회로·게임플레이 변경의 성능을 나타내지 않습니다. Debian GNU/Linux 13, .NET 8.0.31에서 기본 지형의 10개 청크를 측정했으며, CPU 값은 각 방식의 준비 실행 후 **5회 측정 중앙값**입니다. 원본 수치는 [benchmark-results.json](benchmark-results.json)에 있습니다.
+Below are the **baseline measurements at the time of the P0 engine implementation**. They do not represent the performance of later circuit and gameplay changes. 10 chunks of the default terrain were measured on Debian GNU/Linux 13 and .NET 8.0.31, and the CPU values are the **median of 5 measurements** after a warm-up run of each method. The original numbers are in [benchmark-results.json](benchmark-results.json).
 
-| 항목 | 개별 면 메시 | 그리디 메시 |
+| Item | Per-face mesh | Greedy mesh |
 |---|---:|---:|
-| CPU 메시 생성 | 6.547 ms | 4.990 ms |
-| 관리 메모리 할당 | 4,402,008 B | 1,469,760 B |
-| 사각형 수 | 7,768 | 2,432 |
-| 정점 수 | 46,608 | 14,592 |
+| CPU mesh generation | 6.547 ms | 4.990 ms |
+| Managed allocation | 4,402,008 B | 1,469,760 B |
+| Rectangles | 7,768 | 2,432 |
+| Vertices | 46,608 | 14,592 |
 
-사각형 수는 **68.69% 감소**했습니다. 이 비교는 당시 CPU 메시 생성기의 병합 사용 여부를 비교한 것으로, 이전 게임과의 FPS 비교가 아닙니다. 시간은 하드웨어와 실행 환경에 따라 달라집니다.
+The number of rectangles **decreased by 68.69%**. This compares whether merging was used by the CPU mesh generator of that time, and is not an FPS comparison with the earlier game. Times differ with hardware and environment.
 
-CPU 캐시 검사에서 300회 정지 갱신 동안 메시 생성은 0회였으며, 내부 편집은 1개 청크, 경계 편집은 2개 청크를 갱신했습니다. 고정 시드로 2,000회 편집하고 20번 전체 메시를 새로 생성해 비교한 결과 모두 일치했습니다. 이때 캐시 메시 생성은 358회, 소요 시간은 **286.2 ms**였으며 전체 재생성과 일치 검증 시간이 포함됩니다.
+In the CPU cache check, mesh generation was 0 during 300 still refreshes, an interior edit refreshed 1 chunk and a border edit 2 chunks. With 2,000 edits from a fixed seed and 20 fresh full-mesh comparisons, all matched. The cached mesh generation then happened 358 times in **286.2 ms**, including the full regeneration and match verification time.
 
-실제 OpenGL 검사 **125프레임**도 통과했습니다. [engine-smoke-results.json](engine-smoke-results.json)에 기록된 118개 정지 프레임에서는 메시 생성과 GPU 업로드가 모두 0회였습니다. 내부 편집·경계 편집·램프 전원 변경은 각각 1·2·1개 청크를 갱신했고, 같은 크기의 편집은 추가 GPU 할당 없이 버퍼를 재사용했습니다. 검사 중 할당한 GPU 메시 21개를 모두 해제했으며 종료 후 남은 VBO는 0개였습니다.
+The real OpenGL check of **125 frames** also passed. In the 118 still frames recorded in [engine-smoke-results.json](engine-smoke-results.json), mesh generation and GPU upload were both 0. Interior edits, border edits and lamp power changes refreshed 1, 2 and 1 chunks respectively, and edits of the same size reused buffers with no additional GPU allocation. All 21 GPU meshes allocated during the check were released and 0 VBOs remained after shutdown.
 
-기존 평면 배열 지형과 청크 지형의 바이트 배열도 일치했습니다. 회귀 검사 기준 SHA-256은 `48563C0F5486EC9E67CC186343958F2EFD814D21A25BF78921816DF12E4525D7`입니다.
+The byte arrays of the old flat-array terrain and the chunk terrain also matched. The regression reference SHA-256 is `48563C0F5486EC9E67CC186343958F2EFD814D21A25BF78921816DF12E4525D7`.
 
-## 패키징
+## Packaging
 
-`package.py`는 `World/`, `Physics/`, `Rendering/`, `Circuits/`, `Tests/`, `Core/` 등을 포함해 하위 폴더의 C# 파일을 수집합니다. 생성물인 `bin/`, `obj/`, `dist/`는 소스 수집에서 제외합니다. 소스 ZIP에는 기존 미리보기 PNG 세 장과 존재하는 `engine-preview.png`, `gameplay-preview.png`를 포함합니다. 두 ZIP에 최신 README·이 문서·라이선스와 존재하는 `benchmark-results.json`, `engine-smoke-results.json`, `circuit-benchmark-results.json`, `gameplay-smoke-results.json`을 넣습니다. ZIP 파일은 무결성 검사 후 기존 배포본을 교체합니다.
+`package.py` collects the C# files in subfolders, including `World/`, `Physics/`, `Rendering/`, `Circuits/`, `Tests/` and `Core/`. The generated `bin/`, `obj/` and `dist/` are excluded from source collection. The source ZIP includes the three existing preview PNGs and the existing `engine-preview.png` and `gameplay-preview.png`. Both ZIPs get the latest README, this document, licenses and the existing `benchmark-results.json`, `engine-smoke-results.json`, `circuit-benchmark-results.json` and `gameplay-smoke-results.json`. The ZIP files replace the old distribution after an integrity check. (Releases are now built by CI; see [docs/releases.md](docs/releases.md).)
 
+## Graphics and natural terrain follow-up
 
-## 그래픽·자연 지형 후속 개발
+Directional light, distance fog, a sky and seed-based natural terrain were added. In F6 you can back up the existing world and then create new terrain. The generation method, verification scope and research sources are in [GRAPHICS-TERRAIN.md](GRAPHICS-TERRAIN.md). 189 checks, the existing 134 plus 55 terrain and backup checks, passed in Windows / Linux CI, and the Linux real OpenGL check passed too.
 
-방향광·거리 안개·하늘과 시드 기반 자연 지형을 추가했습니다. F6에서 기존 월드를 백업한 후 새 지형을 만들 수 있습니다. 생성 방식, 검증 범위와 연구 자료는 [GRAPHICS-TERRAIN.md](GRAPHICS-TERRAIN.md)에 정리했습니다. 기존 134개에 지형·백업 검사 55개를 더한 189개 검사가 Windows/Linux CI에서 통과했으며, Linux 실제 OpenGL 검사도 통과했습니다.
+## Minecraft default controls compatibility
 
+E inventory, right-click use / place, Ctrl and W twice to sprint, Shift sneak / flight descent, Space twice for flight, 1–9 hotbar, F2 screenshot and F5 view switching are supported. The old 8-slot settings are migrated to the new 9 slots. Sneaking lowers the body height and view, does not stand up under a low ceiling and limits movement near ground cliffs. The third-person camera shortens its range so it does not pass through walls and glass.
 
-## Minecraft 기본 조작 호환
+The additional headless checks are 13 input gestures, 15 sneaking, 10 camera and 2 settings migration checks. `--controls-smoke-test` runs the 9th slot, the three views, the inventory and the player avatar rendering path in a real graphics environment and records 8 integration verdicts.
 
-E 인벤토리, 우클릭 사용/설치, Ctrl·W 두 번 달리기, Shift 웅크리기/비행 하강, Space 두 번 비행, 1–9 퀵바, F2 스크린샷, F5 시점 전환을 지원합니다. 기존 8칸 설정은 새 9칸으로 마이그레이션합니다. 웅크리기는 몸 높이와 시점을 낮추며 낮은 천장 아래에서 일어서지 않고 지상 절벽 이동을 제한합니다. 3인칭 카메라는 벽과 유리를 통과하지 않도록 이동 범위를 줄입니다.
+## Phase 04 streaming and falling blocks
 
-추가 헤드리스 검사는 입력 제스처 13개, 웅크리기 15개, 카메라 10개 및 설정 마이그레이션 2개입니다. `--controls-smoke-test`는 실제 OpenGL 환경에서 9번 슬롯, 세 시점, 인벤토리와 플레이어 아바타 렌더링 경로를 실행하며 8개 통합 판정을 기록합니다.
+The real game now uses [chunk streaming](docs/streaming.md) and [falling blocks](docs/falling-blocks.md). The P0 mesh description and the old performance tables are kept as records of that time. The latest 525 checks, 8 OpenGL modes, 120 s stability and the performance originals follow [Phase 04 validation](docs/validation/phase04/README.md).
 
-## Phase 04 스트리밍·낙하
+## Phase 05 inventory and crafting (2026-11-05)
 
-현재 실제 게임은 [청크 스트리밍](docs/streaming.md)과 [낙하 블록](docs/falling-blocks.md)을 사용한다. P0 메시 설명과 과거 성능 표는 당시 기록으로 보존한다. 최신525개 검사·OpenGL8모드·120초 안정성·성능 원본은 [Phase04 검증](docs/validation/phase04/README.md)을 따른다.
+The real game uses 36 slots (9 hotbar included), crafting inputs, a cursor and a migration reserve. The crafting table, sticks, 34 JSON recipes, mouse move / split / drag / Shift-click and Q dropping with delayed pickup are wired up. v3 / v4 slot saving and a backup of the original v4 migration are provided. 588 checks each in Debug / Release and 9 OpenGL modes passed. The contract is in [inventory](docs/inventory.md), and the measured CPU / allocation and screens follow [Phase 05 validation](docs/validation/phase05/README.md). The physics and lifetime of general item entities are left for Phase 09.
 
-## Phase 05 인벤토리·제작 (2026-11-05)
+## IP multiplayer (2026-11-05)
 
-실제 게임은 36칸(핫바9칸 포함)·제작 입력·커서·이행 보관함을 사용한다. 제작대·막대·34개 JSON 레시피, 마우스 이동/분할/드래그/Shift 클릭과 Q 버리기·지연 줍기를 연결했다. v3/v4 슬롯 저장 및 원본 v4 이행 백업을 제공한다. Debug/Release 각각588개, OpenGL9모드 통과. 계약은 [인벤토리](docs/inventory.md), 실측 CPU·할당과 화면은 [Phase05 검증](docs/validation/phase05/README.md)을 따른다. 일반 아이템 엔티티의 물리·수명은 Phase09에 남긴다.
-
-## IP 멀티플레이 (2026-11-05)
-
-사용자 추가 요청에 따라 F8 직접 접속을 구현했다. 호스트1명+참가자8명, 호스트가 승인하는 편집·개인 소지품/제작, 관심 열 복제, 아바타, 재접속 저장과 개인 월드 복귀를 지원한다. Debug/Release 각각651개, OpenGL10모드 통과. 실제 host+2client CPU·와이어 전송량·메뉴 틱·수량 보존·자원 종료는 [멀티 검증](docs/validation/multiplayer/README.md)에 기록했다. WAN/외부PC·배포본·원격CI를 실행한 결과는 아니다. [사용 안내](docs/multiplayer.md)를 따른다.
+Direct F8 connection was implemented at the user's additional request. It supports 1 host + 8 guests, host-approved edits, personal belongings / crafting, replication of columns of interest, avatars, reconnect saving and returning to the personal world. 651 checks each in Debug / Release and 10 OpenGL modes passed. The real host + 2 client CPU, wire transfer amount, menu ticks, count preservation and resource shutdown are recorded in the [multiplayer validation](docs/validation/multiplayer/README.md). It is not the result of running over WAN / an external PC, a shipped build or remote CI. Follow the [usage guide](docs/multiplayer.md).

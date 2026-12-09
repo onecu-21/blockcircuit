@@ -1,53 +1,53 @@
-# Phase 00 기준선 — 2026-11-04
+# Phase 00 baseline — 2026-11-04
 
-기준 소스: 5e9823a9d45ff2ad93b86f8dd8e5b7d56f337433. 브랜치: feature/major-engine-expansion.
-환경: Windows x64 10.0.26200, .NET SDK 10.0.403, 런타임 .NET 10.0.14. 날짜 표시는 Asia/Seoul이며 JSON TimestampUtc는 원래 UTC를 유지한다. 기존 루트의 과거 결과 파일은 덮어쓰지 않았다.
+Baseline source: 5e9823a9d45ff2ad93b86f8dd8e5b7d56f337433. Branch: feature/major-engine-expansion.
+Environment: Windows x64 10.0.26200, .NET SDK 10.0.403, runtime .NET 10.0.14. Dates are shown in Asia/Seoul, and the JSON TimestampUtc keeps its original UTC. The old result files in the existing root were not overwritten.
 
-## 빌드와 회귀 검사
+## Build and regression checks
 
-Debug/Release 빌드 모두 경고 0, 오류 0. 각 구성에서 아래 229개를 모두 통과했다(총 458개 판정 실행). 원본은 이 폴더의 Debug-*.log / Release-*.log에 있다.
+Both the Debug and Release builds had 0 warnings and 0 errors. In each configuration all 229 checks below passed (458 verdicts in total). The originals are in Debug-*.log / Release-*.log in this folder.
 
-| 인자 | 검사 수 |
+| Argument | Checks |
 |---|---:|
 | --self-test | 45 |
 | --engine-tests | 41 |
 | --gameplay-tests | 50 |
-| --terrain-tests | 지형 50 + 월드 세션 5 |
-| --controls-tests | 조작 13 + 웅크리기 15 + 카메라 10 |
-| 구성별 합계 | 229 |
+| --terrain-tests | terrain 50 + world session 5 |
+| --controls-tests | controls 13 + sneaking 15 + camera 10 |
+| Total per configuration | 229 |
 
-실행은 빌드된 .NET 10 DLL을 사용했다. 이 머신의 출력 경로는 bin/x64/<Configuration>/net10.0/BlockCircuit.dll이다. 재현 방법은 저장소 scripts/validate.ps1을 따른다. 현행 게임/기준선은 60 TPS이며 20 TPS 전환은 이후 Phase 01이다.
+Runs used the built .NET 10 DLL. The output path on this machine is bin/x64/<Configuration>/net10.0/BlockCircuit.dll. To reproduce, follow scripts/validate.ps1 in the repository. The game / baseline at the time was 60 TPS, and the switch to 20 TPS is the later Phase 01.
 
-## CPU 메시 측정
+## CPU mesh measurement
 
-[원본 JSON](benchmark-results.json), [콘솔 기록](benchmark.log). 동일 지형 10청크/15,910개 비공기 셀. 각 방식 준비 실행 뒤 5표본의 중앙값이다.
+[Original JSON](benchmark-results.json), [console log](benchmark.log). The same terrain: 10 chunks / 15,910 non-air cells. The median of 5 samples after a warm-up run of each method.
 
-| 항목 | 개별 면 | 그리디 |
+| Item | Per-face | Greedy |
 |---|---:|---:|
-| CPU 메시 생성 | 13.0986 ms | 5.8292 ms |
-| 관리 메모리 할당 | 4,402,008 B | 1,469,760 B |
-| 사각형 | 7,768 | 2,432 |
-| 정점 | 46,608 | 14,592 |
+| CPU mesh generation | 13.0986 ms | 5.8292 ms |
+| Managed allocation | 4,402,008 B | 1,469,760 B |
+| Rectangles | 7,768 | 2,432 |
+| Vertices | 46,608 | 14,592 |
 
-사각형 수 감소는 68.69%. CPU 캐시 검사에서 정지 300프레임의 메시 재생성은 0회, 내부/경계 편집은 1/2청크 재생성이었다. 정지 검사 전체는 0.7646 ms/81,600 B 할당이다. 시드 72031의 2,000회 편집은 20번 전체 새 메시와 정확히 일치했고 358회 캐시 재생성이었다. 비교 검증 포함 273.0816 ms/153,006,344 B 할당이다.
+The rectangle count dropped by 68.69%. In the CPU cache check, a still scene of 300 frames did 0 mesh rebuilds, and an interior / border edit rebuilt 1 / 2 chunks. The whole still check took 0.7646 ms with 81,600 B allocated. 2,000 edits with seed 72031 matched a full fresh mesh exactly 20 times and caused 358 cache rebuilds. Including the comparison, it took 273.0816 ms with 153,006,344 B allocated.
 
-## CPU 회로 측정
+## CPU circuit measurement
 
-[원본 JSON](circuit-benchmark-results.json), [콘솔 기록](circuit-benchmark.log). 독립 회로망 60개, 각 레버 1/전선 4/램프 1개. 준비 실행 뒤 200회 전환 × 5표본의 중앙값이다.
+[Original JSON](circuit-benchmark-results.json), [console log](circuit-benchmark.log). 60 independent circuit networks, each with 1 lever / 4 wires / 1 lamp. The median of 5 samples of 200 toggles after a warm-up run.
 
-| 항목 | 영향받은 회로망 갱신 | 전체 참조 BFS |
+| Item | Update of affected network | Full reference BFS |
 |---|---:|---:|
-| 200회 CPU 시간 | 0.9007 ms | 28.6499 ms |
-| 표본당 관리 할당 | 351,240 B | 4,792,040 B |
+| CPU time for 200 toggles | 0.9007 ms | 28.6499 ms |
+| Managed allocation per sample | 351,240 B | 4,792,040 B |
 
-최종 Power는 독립 참조 구현과 일치했다. 1,000회 전환에서 해당 회로망만 1,000회 갱신했고 관계없는 돌 편집은 0회 갱신했다. 증분 시간에는 편집 이력이 포함된다. 방문 셀 카운터 정의가 서로 달라 방문 셀 감소율을 CPU 시간 감소율로 해석하지 않는다.
+The final Power matched the independent reference implementation. In 1,000 toggles only the relevant network was updated 1,000 times, and unrelated stone edits caused 0 updates. The incremental time includes the edit history. The definitions of the visited-cell counters differ, so the reduction in visited cells is not interpreted as a reduction in CPU time.
 
-## 실제 OpenGL 검사
+## Real OpenGL checks
 
-Windows Release에서 --smoke-test, --palette-smoke-test, --showcase-smoke-test, --terrain-smoke-test, --engine-smoke-test, --gameplay-smoke-test, --controls-smoke-test 7개 기존 모드가 모두 종료 코드 0이었다. 각 모드의 로그·결과 JSON과 PNG는 이 폴더의 원본을 따른다.
+On Windows Release, the 7 existing modes --smoke-test, --palette-smoke-test, --showcase-smoke-test, --terrain-smoke-test, --engine-smoke-test, --gameplay-smoke-test and --controls-smoke-test all had exit code 0. The logs, result JSON and PNG of each mode follow the originals in this folder.
 
-엔진 검사는 125프레임 중 정지 118프레임에서 메시 재생성·GPU 업로드 0회와 종료 후 자원 해제를 확인했다. 게임플레이 검사는 90프레임/75틱에서 9개 판정, 조작 그래픽 검사는 8개 판정을 통과했다. 일반/팔레트/쇼케이스/지형 모드는 렌더 경로 실행과 스크린샷 생성 검사이며 각각 별도 수치 판정으로 세지 않는다.
+The engine check confirmed 0 mesh rebuilds / GPU uploads in 118 still frames out of 125 frames, and resource release after shutdown. The gameplay check passed 9 verdicts over 90 frames / 75 ticks, and the controls graphics check passed 8 verdicts. The normal / palette / showcase / terrain modes are render-path runs and screenshot-generation checks and are not counted as separate numeric verdicts.
 
-## 측정의 범위
+## Scope of the measurements
 
-이 자료는 현재 유한 월드의 기준선이다. CPU 시간·관리 할당은 프레임 FPS, P95/P99, GPU 메모리나 전체 상주 메모리가 아니다. 스트레스 할당은 살아남은 메모리 크기가 아니며 새 메시 비교를 포함한다. 장시간 게임·무한 스트리밍과 향후 시스템 성능은 아직 측정하지 않았다. 다른 런타임/하드웨어의 과거 수치와 직접 속도 개선율을 계산하지 않는다. 원격 Windows/Linux CI 재실행과 배포본 실행은 이 기준선의 범위 밖이다.
+This is the baseline of the finite world of the time. CPU time and managed allocation are not frame FPS, P95 / P99, GPU memory or total resident memory. The stress allocation is not the size of surviving memory and includes the comparison of new meshes. Long play sessions, infinite streaming and the performance of future systems have not been measured. No speed-up rate is computed directly against older numbers from other runtimes / hardware. Re-running remote Windows / Linux CI and running a shipped build are outside this baseline.

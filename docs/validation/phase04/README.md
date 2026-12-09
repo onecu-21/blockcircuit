@@ -1,75 +1,75 @@
-# Phase 04 스트리밍 및 블록 중력 검증
+# Phase 04 streaming and block gravity validation
 
-검증일: 2026-11-05 (Asia/Seoul). Windows 10.0.26200, .NET SDK 10.0.403 / 런타임 10.0.14, Raylib-cs 6.1.0 / OpenGL에서 실행했다. 기준 커밋은 `db8e213dd9cd9c36ed5e95b720933877df16e733`이며, 이 기록은 그 이후 Phase 04 작업 트리를 대상으로 한다. 사용자 지시에 따라 변경은 스테이징까지만 하고 커밋·푸시는 하지 않는다.
+Validated: 2026-11-05 (Asia/Seoul). Run on Windows 10.0.26200, .NET SDK 10.0.403 / runtime 10.0.14, Raylib-cs 6.1.0 / OpenGL. The baseline commit is `db8e213dd9cd9c36ed5e95b720933877df16e733`, and this record covers the Phase 04 working tree after it. Following the user's instruction, changes were only staged, with no commit or push.
 
-## 구현 결과
+## Results
 
-- 플레이어 주변 열(column)을 우선순위에 따라 생성·로드하고, 멀어진 열은 변경분을 저장한 뒤 언로드한다. 시드와 전역 좌표로 지형·동굴·광석·나무를 결정하며, 음수 좌표와 열 경계, 재진입을 지원한다.
-- 지형 생성·청크 파일 읽기·CPU 메시 생성·저장 파일 쓰기는 백그라운드 작업으로 실행한다. 월드 통합과 저장용 DTO 캡처는 소유 스레드, GPU 업로드·해제는 렌더 스레드에서 수행한다. 취소되거나 이전 청크 세대에 속한 결과는 게시하지 않는다.
-- 로드 작업 최대 2개, 프레임당 열 통합 1개·언로드 1개·변경 청크 캡처 2개·청크 GPU 업로드 2개로 제한한다. API 기본 상주 열 한도는 256개, 실제 게임은 512개로 설정한다. 아래 이동 검사는 더 작은 16개 한도로 수행했다.
-- 모래·붉은 모래·자갈은 받침이 없어지면 낙하한다. 낙하 중 상태·식별자·확장 데이터와 대기 중 중력 처리를 저장하며, 로딩 경계나 플레이어와 겹치는 착지는 대기한다. 블록 수량과 인벤토리를 보존한다.
-- 기존 유한 월드 및 구형 저장의 호환 검사를 유지했다. 스트리밍 저장은 비상주 청크 참조를 보존하고, 독립 백업은 해당 청크를 포함한다. 저장 실패·오래된 저장 완료 통지·저장 중 재수정·새 월드 전환을 검사했다.
+- Columns around the player are generated and loaded by priority, and far columns are unloaded after their changes are saved. Terrain, caves, ores and trees are determined from the seed and global coordinates, with negative coordinates, column borders and re-entry supported.
+- Terrain generation, chunk file reading, CPU mesh generation and save file writing run as background work. World integration and capturing the save DTO happen on the owner thread, and GPU upload / release on the render thread. Results that were cancelled or belong to an older chunk generation are not published.
+- Limits: at most 2 load jobs, and per frame 1 column integration, 1 unload, 2 changed-chunk captures and 2 chunk GPU uploads. The API default resident column limit is 256 and the real game sets 512. The movement check below used a smaller limit of 16.
+- Sand, red sand and gravel fall when their support disappears. The state, identifier, extension data and pending gravity handling are saved, and landings that overlap a loading border or the player wait. Block counts and inventory are preserved.
+- The compatibility checks for existing finite worlds and old saves were kept. A streaming save preserves references to non-resident chunks, and an independent backup contains those chunks. Save failure, stale save-completion notices, re-modification during a save and switching to a new world were checked.
 
-주요 파일은 `World/StreamingTerrainGenerator.cs`, `World/WorldStreamer.cs`, `World/StreamingSaveSession.cs`, `World/StreamingWorld.cs`, `World/FallingBlockSystem.cs`, `Rendering/ChunkMeshScheduler.cs`, `Core/GameStreaming.cs`다. 렌더러·충돌·저장·게임 진입 경로와 검증 스크립트/CI도 연결했다. 동작 계약은 [스트리밍](../../streaming.md), [낙하 블록](../../falling-blocks.md), [저장](../../storage.md)에 기록했다.
+The main files are `World/StreamingTerrainGenerator.cs`, `World/WorldStreamer.cs`, `World/StreamingSaveSession.cs`, `World/StreamingWorld.cs`, `World/FallingBlockSystem.cs`, `Rendering/ChunkMeshScheduler.cs` and `Core/GameStreaming.cs`. The renderer, collision, saving, game entry path and the validation script / CI were also wired up. The behavior contract is in [streaming](../../streaming.md), [falling blocks](../../falling-blocks.md) and [storage](../../storage.md).
 
-## 빌드 및 회귀 검사
+## Build and regression checks
 
-Debug와 Release 빌드 모두 경고 0개·오류 0개, 구성별 **525개 검사 통과**. 기존 397개 검사를 유지하고 다음 128개를 추가했다.
+Debug and Release both built with 0 warnings and 0 errors, with **525 checks passed** per configuration. The existing 397 checks were kept and the following 128 were added.
 
-| 검사 | 개수 |
+| Check | Count |
 |---|---:|
-| 시드·좌표·순서·병렬 생성·취소 | 16 |
-| 스트리밍 충돌·이동·회로 받침 | 16 |
-| 비동기 CPU 메시 및 수명 | 25 |
-| 스트리밍 로드·예산·언로드·저장 | 25 |
-| 저장 무결성 및 변경분 경합 | 6 |
-| 중력·수량 보존·경계·등록 메타데이터 | 27 |
-| 낙하 중 저장·복원·알 수 없는 콘텐츠·백업 | 13 |
+| Seed, coordinates, order, parallel generation, cancel | 16 |
+| Streaming collision, movement, circuit support | 16 |
+| Asynchronous CPU mesh and lifetime | 25 |
+| Streaming load, budgets, unload, save | 25 |
+| Save integrity and contention with changes | 6 |
+| Gravity, count preservation, borders, registration metadata | 27 |
+| Saving, restoring, unknown content and backup while falling | 13 |
 
-각 구성의 `*-self-test.log`, `*-controls-tests.log`, `*-terrain-tests.log`, `*-gameplay-tests.log`, `*-engine-tests.log`, `*-streaming-tests.log`에 상세 결과를 보존했다.
+Detailed results are kept in each configuration's `*-self-test.log`, `*-controls-tests.log`, `*-terrain-tests.log`, `*-gameplay-tests.log`, `*-engine-tests.log` and `*-streaming-tests.log`.
 
-Release 네이티브 OpenGL 검사 **8모드**(기본·팔레트·지형·쇼케이스·게임플레이·조작·엔진·스트리밍) 모두 통과했다. 새 스트리밍 모드는 150프레임/50틱 동안 실제 낙하 렌더링과 백그라운드 메시 완료를 확인했다. 작업 스레드의 GPU 호출을 거부하고, 프레임당 업로드 최대 2개를 지켰다. GPU 할당 7개를 모두 해제했고 종료 후 VBO는 0개였다. 프레임 P95 16.6774ms / P99 18.6409ms는 60 FPS 제한 대기·렌더링·검사용 단언을 포함한 한 장비의 관측값이다. [원시 결과](streaming-smoke-results.json)
+All **8 modes** of the Release native OpenGL check (default, palette, terrain, showcase, gameplay, controls, engine, streaming) passed. The new streaming mode verified real falling rendering and background mesh completion over 150 frames / 50 ticks. GPU calls from a worker thread were rejected and the maximum of 2 uploads per frame was kept. All 7 GPU allocations were released and 0 VBOs remained after shutdown. Frame P95 16.6774 ms / P99 18.6409 ms are observations on one machine that include the 60 FPS limit wait, rendering and the assertions for the check. [Raw results](streaming-smoke-results.json)
 
-![낙하 중인 모래와 스트리밍 지형](falling-preview.png)
+![Falling sand and streamed terrain](falling-preview.png)
 
-## CPU 및 저장 측정
+## CPU and save measurements
 
-| 시나리오 | 결과 |
+| Scenario | Result |
 |---|---|
-| 멀리 떨어진 3×3 열 구역 12곳 이동(2곳 준비 후 측정) | 280프레임, 스트리머 Update P50 0.2625ms / P95 0.6963ms / P99 0.9716ms, 최대 5.8317ms |
-| 같은 이동의 상주/작업 한도 | 최대 16열·45청크·로드 작업 2개, 프레임 통합/언로드/캡처 최대 1/1/2개 |
-| 저장 후 재진입 | 117열 언로드, 이전 편집 복원 및 인벤토리 동일성 통과; 마지막 명시적 저장 대기 86.0127ms |
-| 모래 512개, 각기 다른 X/Z·Y48에서 낙하 | 117틱 내 512개 모두 착지, 모든 변경 통지에서 수량 보존, 인벤토리 동일 |
-| 위 낙하의 World.Tick CPU 시간 | P50 1.2516ms / P95 1.5531ms / P99 1.9776ms, 최대 6.164ms, 합계 154.4398ms |
-| 위 낙하의 관리 힙 할당 | 205,504바이트, 틱당 대기 셀 검사 최대 512개·활성 낙하 갱신 최대 256개 |
+| Moving across 12 far-apart 3×3 column zones (measured after 2 were prepared) | 280 frames, streamer Update P50 0.2625 ms / P95 0.6963 ms / P99 0.9716 ms, max 5.8317 ms |
+| Resident / job limits of the same movement | at most 16 columns, 45 chunks, 2 load jobs; per frame integration / unload / capture at most 1 / 1 / 2 |
+| Re-entry after saving | 117 columns unloaded, earlier edits restored and inventory identity passed; the last explicit save wait was 86.0127 ms |
+| 512 sand blocks, each falling at a different X/Z from Y48 | all 512 landed within 117 ticks, counts preserved at every change notification, inventory identical |
+| World.Tick CPU time of that fall | P50 1.2516 ms / P95 1.5531 ms / P99 1.9776 ms, max 6.164 ms, total 154.4398 ms |
+| Managed heap allocation of that fall | 205,504 bytes, at most 512 pending-cell checks and 256 active-fall updates per tick |
 
-이동 측정은 백그라운드 생성·저장과 함께 수행한 소유 스레드 Update 시간이며 실제 렌더 FPS 측정은 아니다. 준비 후 GC 힙 1,248,448바이트 → 이동 후 GC 힙 2,548,624바이트, 이동 및 마지막 저장의 전체 스레드 할당 합계는 95,300,376바이트였다. CLR 캐시·측정 자료·방문한 지형 인덱스가 포함된다. [스트리밍 원시 결과](streaming-benchmark-results.json), [낙하 원시 결과](falling-benchmark-results.json)
+The movement measurement is the owner-thread Update time while background generation and saving run, and is not a real render FPS measurement. The GC heap was 1,248,448 bytes after preparation → 2,548,624 bytes after the movement, and the total thread allocation of the movement and the last save was 95,300,376 bytes. This includes CLR caches, measurement data and the visited-terrain index. [Streaming raw results](streaming-benchmark-results.json), [falling raw results](falling-benchmark-results.json)
 
-기존 메시·회로·물리·저장 벤치마크도 통과했다. 정적 메시 캐시 300회 재빌드 0개, 편집 2,000회 후 기준 메시 비교, 회로 기준 구현 비교, 물리 100,000틱의 관리 힙 할당 0바이트를 확인했다. 각 `*-benchmark-results.json`과 Release 로그에 범위와 결과를 기록했다.
+The existing mesh, circuit, physics and storage benchmarks passed too. We confirmed 0 rebuilds of the static mesh cache over 300 frames, comparison against the reference mesh after 2,000 edits, comparison against the circuit reference implementation and a managed heap allocation of 0 bytes for 100,000 physics ticks. The scope and result are recorded in each `*-benchmark-results.json` and the Release log.
 
-## 실제 시간 120초 연속 이동
+## Real-time 120 s continuous movement
 
-별도 `--streaming-soak-test`는 실제 경과 시간을 20 TPS로 누적하며 120.0051891초 동안 실행했다. **기대 2,400틱 = 실제 2,400틱**, 버린 시간은 0초였다. 렌더링이 없는 이동·생성·저장 검사이며, OpenGL 프레임 시간 검사는 위 네이티브 모드로 분리했다.
+The separate `--streaming-soak-test` accumulates real elapsed time at 20 TPS and ran for 120.0051891 seconds. **Expected 2,400 ticks = actual 2,400 ticks**, with 0 seconds discarded. It is a movement / generation / save check without rendering, and the OpenGL frame-time check is separated into the native modes above.
 
-- Update 7,744회: P50 0.0089ms / P95 0.3273ms / P99 0.5355ms, 최대 19.7258ms.
-- 상주 최대 16열·47청크, 로드 작업 최대 2개, 프레임당 통합/언로드/캡처 최대 1/1/2개.
-- 표식 53개 생성, 실행 중 재방문 7회, 저장·폐기·재로드 후 표식 3개 복원 확인.
-- 폐기 후 남은 로드 작업 0개, 진행 중 저장 없음.
-- 최종 방문 열 인덱스 477개·저장 청크 참조 1,211개. 저장 후 강제 GC 힙 6,335,944바이트, 모든 소유자 폐기 후 강제 GC 힙 7,159,152바이트, 전체 스레드 할당 합계 900,051,896바이트.
+- 7,744 Updates: P50 0.0089 ms / P95 0.3273 ms / P99 0.5355 ms, max 19.7258 ms.
+- At most 16 resident columns, 47 chunks and 2 load jobs; per frame integration / unload / capture at most 1 / 1 / 2.
+- 53 markers created, 7 revisits during the run, and 3 markers confirmed restored after saving, discarding and reloading.
+- 0 load jobs left after discarding and no save in progress.
+- The final visited-column index has 477 entries and 1,211 stored chunk references. The forced-GC heap was 6,335,944 bytes after saving and 7,159,152 bytes after discarding all owners, and the total thread allocation was 900,051,896 bytes.
 
-상주 청크는 제한되지만 방문 열/저장 파일 인덱스는 탐험량에 따라 증가한다. 20초 간격의 강제 GC 없는 힙 표본은 약 12.6/14.7/21.7/25.8/25.1/20.9MB였다. 이는 프로세스 작업 집합이나 누수 부재를 증명하는 값이 아니다. 장시간·전체 시스템 통합 성능은 Phase 12에서 추가 측정한다. [원시 결과](streaming-soak-results.json), [실행 로그](Release-streaming-soak-test.log)
+Resident chunks are bounded, but the visited-column / save-file index grows with the amount explored. Heap samples at 20-second intervals without forced GC were about 12.6 / 14.7 / 21.7 / 25.8 / 25.1 / 20.9 MB. This does not prove the process working set or the absence of leaks. Long-run, whole-system integrated performance will be measured additionally in Phase 12. [Raw results](streaming-soak-results.json), [run log](Release-streaming-soak-test.log)
 
-## 알려진 한계와 미검증 범위
+## Known limits and unverified scope
 
-- 실제 플레이 좌표는 X/Z ±1,000,000 범위, 자연 지형은 Y0–63, 건축은 Y0–255다. 내부 정수 좌표의 범위와 실제 플레이 범위는 다르다. 로딩되지 않은 경계는 이동·편집을 제한해 데이터 덮어쓰기나 추락을 막는다.
-- 기존 월드 영역은 보존하며 바깥쪽에 새 생성기를 적용한다. 구형 영역과 새 지형 사이에 절벽이나 부분적으로 빈 경계가 생길 수 있다.
-- 평상시 저장 파일 처리는 비동기지만 명시적 저장·내보내기·최초 저장 검증·종료 flush는 동기 대기할 수 있다. 저장 열 읽기 한도는 16MiB이고, 방문 인덱스·메타데이터 한도·메모리·디스크 용량도 월드 크기의 실제 한계다.
-- 틱당 활성 낙하 256개 예산 때문에 대량 낙하는 개별 블록 갱신 간격이 늘어난다. 위 512개 실험은 117틱에 착지했다. 일반 엔티티·낙하 피해·아이템 엔티티는 Phase 09 범위다.
-- 이번 로컬 검증은 Windows에서 수행했다. Windows/Linux CI에 스트리밍 검사를 추가했지만 원격 CI는 아직 실행하지 않았다. 배포본 생성·실행과 Phase 05–13의 시스템은 완료로 주장하지 않는다.
+- Real play coordinates are within X/Z ±1,000,000, natural terrain is Y0–63 and building is Y0–255. The range of internal integer coordinates differs from the real play range. Unloaded borders restrict movement and editing to prevent overwriting data or falling.
+- The existing world area is preserved and the new generator is applied outside it. A cliff or a partly empty border can appear between the old area and the new terrain.
+- Normal save file handling is asynchronous, but explicit saves, exports, first-save verification and the flush on exit can wait synchronously. The read limit of a stored column is 16 MiB, and the visited index, metadata limits, memory and disk capacity are real limits on the world size too.
+- Because of the budget of 256 active falling blocks per tick, mass falling lengthens the update interval of individual blocks. The 512-block experiment above landed in 117 ticks. General entities, fall damage and item entities are Phase 09 scope.
+- This local validation was done on Windows. Streaming checks were added to the Windows / Linux CI, but remote CI has not been run yet. Producing and running a shipped build and the systems of Phases 05–13 are not claimed as done.
 
-## 재현
+## Reproduction
 
-저장소 루트의 PowerShell에서 실행한다. 출력 디렉터리를 분리하므로 기존 Debug 실행 파일과 충돌하지 않는다.
+Run it from PowerShell at the repository root. The output directory is separated so it does not conflict with an existing Debug executable.
 
 ```powershell
 ./scripts/validate.ps1 -Configuration Debug -OutputDirectory artifacts/phase04-debug
@@ -79,4 +79,4 @@ dotnet ../build/Release/BlockCircuit.dll --streaming-soak-test | Tee-Object -Fil
 Pop-Location
 ```
 
-120초 검사는 일반 회귀 검사 및 CI의 기본 실행에 넣지 않았다. 실행 로그와 JSON은 이 디렉터리에 보존했다.
+The 120 s check is not part of the default regression run or CI. The run log and JSON are kept in this directory.

@@ -1,102 +1,104 @@
-# BlockCircuit 아키텍처 — Phase 00 기준선
+# BlockCircuit architecture — Phase 00 baseline
 
-기준일: 2026-11-04 (Asia/Seoul). 기준 소스: 5e9823a9d45ff2ad93b86f8dd8e5b7d56f337433.
-확장 전 코드의 상태를 기록한다. 현재 시간/물리/입력 계약은 [physics.md](physics.md), Registry/API는 [registries.md](registries.md), 청크/저장은 [storage.md](storage.md), 현재 스트리밍·낙하는 [streaming.md](streaming.md)와 [falling-blocks.md](falling-blocks.md)를 따른다. 슬롯 인벤토리·제작은 [inventory.md](inventory.md), 직접 접속과 호스트 권한·복제는 [multiplayer.md](multiplayer.md), 현재 시작·월드 선택 흐름은 [startup-ux.md](startup-ux.md)를 따른다. 후속 단계는 [roadmap.md](roadmap.md), 측정 원본은 [기준선 기록](baseline/2026-11-04/README.md)을 따른다.
+Baseline date: 2026-11-04 (Asia/Seoul). Baseline source: 5e9823a9d45ff2ad93b86f8dd8e5b7d56f337433.
+This records the state of the code before the expansion. The current time / physics / input contract is in [physics.md](physics.md), registries and the API in [registries.md](registries.md), chunks and saving in [storage.md](storage.md), current streaming and falling blocks in [streaming.md](streaming.md) and [falling-blocks.md](falling-blocks.md). Slot inventory and crafting are in [inventory.md](inventory.md), direct connection with host authority and replication in [multiplayer.md](multiplayer.md), and the current start-up and world-selection flow in [startup-ux.md](startup-ux.md). Later phases are in [roadmap.md](roadmap.md), and the original measurements in the [baseline record](baseline/2026-11-04/README.md).
 
-## 현재 시작 화면과 월드 세션
+> The rendering layer was later moved from raylib / OpenGL to Vulkan through Silk.NET (`Graphics/`), and a dedicated server project (`Server/`) was added. References below to Raylib-cs, OpenGL and VAO/VBO describe the Phase 00 state.
 
-일반 실행은 타이틀에서 시작하며 저장 파일을 자동으로 열거나 새 지형을 생성하지 않는다. `StartupFlow`가 Title → Worlds/CreateWorld → Loading → Playing 전환과 뒤로 가기·실패 복귀를 검증한다. `Core/FrontendScreens.cs`와 `FrontendControls.cs`는 타이틀·목록·생성·편집·삭제 확인·로딩·Esc 메뉴를 그린다. `MenuText`는 텍스트 편집 상태를 네이티브 창과 분리한다. `Core/NewWorldPanel.cs`의 Game/World 탭은 이름과 실제 지원하는 시드·Natural/Classic 설정을 받는다.
+## Current start screen and world session
 
-`WorldLibrary`는 앱 데이터 폴더의 월드 목록과 설명을 관리한다. 새 저장은 `worlds/<GUID>/world.json`, 설명은 같은 폴더의 `world-info.json`이다. 표시 이름을 파일 경로로 쓰지 않으며 동일 이름도 독립된 저장을 갖는다. 기존 루트 `world.json`/`.bak`는 원래 위치에서 발견한다. 목록 읽기는 메타데이터만 읽고 지형 로드·원본 이행을 수행하지 않는다. 명시적인 열기·이름 변경·백업·확인 후 Trash 이동이 별도 작업이다. 앱 설정과 멀티플레이 프로필은 공통 루트에 둔다.
+A normal launch starts at the title screen and never opens a save or generates new terrain automatically. `StartupFlow` verifies the Title → Worlds/CreateWorld → Loading → Playing transitions, going back, and returning after a failure. `Core/FrontendScreens.cs` and `FrontendControls.cs` draw the title, list, creation, edit, delete confirmation, loading and Esc menu. `MenuText` keeps the text-editing state separate from the native window. The Game / World tabs in `Core/NewWorldPanel.cs` take a name and the seed and Natural / Classic settings that are actually supported.
 
-`FrontendSession`은 최소 한 번 로딩 화면을 그린 뒤 파일 읽기·월드 생성을 작업 스레드에서 시작한다. 준비된 월드는 렌더링 스레드가 인수하고 스폰 주변 스트리밍과 GPU 메시가 준비된 후에만 플레이로 전환한다. 대기 중에는 게임 입력과 일반 월드 틱을 실행하지 않는다. 실패하면 후보 월드와 GPU 캐시를 정리하고 선택/생성 화면으로 돌아간다. 입장에 쓴 마우스·Enter 입력이 해제될 때까지 광질·설치 입력을 막는다.
+`WorldLibrary` manages the list and descriptions of worlds in the app data folder. A new save is `worlds/<GUID>/world.json` with its description in `world-info.json` in the same folder. The display name is never used as a file path, so identical names have independent saves. An old root `world.json` / `.bak` is discovered where it is. Reading the list reads only metadata and performs no terrain load or migration of the original. Opening, renaming, backing up and moving to Trash after confirmation are separate explicit actions. App settings and the multiplayer profile live in the common root.
 
-Esc의 Save and Quit to Title은 저장 성공 뒤 스트리머·GPU 캐시·활성 경로를 해제한다. 저장 실패는 활성 월드를 유지해 재시도할 수 있게 한다. 타이틀에서 IP 접속할 때는 개인 월드 저장을 만들지 않으며, 접속 종료 후 타이틀로 돌아온다. 연결 중 Back은 대기 요청을 취소하고, 호스트 종료 오류는 타이틀 접속 패널에 표시한다. 공유 월드를 호스팅하려면 먼저 Singleplayer 월드를 연다. 실제 세션 저장 권한과 복제 규칙은 기존 멀티플레이 계약을 따른다.
+`FrontendSession` draws the loading screen at least once and then starts file reading and world generation on a worker thread. The rendering thread takes over the prepared world and switches to play only after streaming around the spawn and the GPU meshes are ready. While waiting, game input and the normal world tick do not run. On failure the candidate world and GPU cache are cleaned up and the game returns to the selection / creation screen. Mining and placing are blocked until the mouse and Enter input used to enter is released.
 
-아래 나머지 내용은 Phase 00 당시의 기준선이며, 위에 링크한 현재 기능 문서와 구분한다.
+Save and Quit to Title in the Esc menu releases the streamer, GPU cache and active path after a successful save. A failed save keeps the active world so you can retry. Joining by IP from the title screen creates no personal world save, and returns to the title when the connection ends. Back during connecting cancels the pending request, and a host-closed error is shown in the title connection panel. To host a shared world, first open a Singleplayer world. The actual session save authority and replication rules follow the existing multiplayer contract.
 
-## 런타임과 구성
+The rest below is the Phase 00 baseline, separate from the current feature documents linked above.
 
-BlockCircuit.csproj는 C# / net10.0, nullable, implicit usings, unsafe를 사용한다. 외부 패키지는 Raylib-cs 6.1.0 한 개다. Program.cs는 헤드리스 검사·벤치마크 인자를 먼저 처리하며 일반 실행에서는 Game을 만든다. 테스트는 같은 실행 파일의 명령행 모드다.
+## Runtime and configuration
 
-| 코드 | 현재 책임 |
+BlockCircuit.csproj uses C# / net10.0, nullable, implicit usings and unsafe. The only external package was Raylib-cs 6.1.0. Program.cs handles headless-check and benchmark arguments first and creates a Game for normal runs. Tests are command-line modes of the same executable.
+
+| Code | Current responsibility |
 |---|---|
-| Core/Game.cs 및 partial 클래스 | 창, 프레임 루프, 입력/UI, 월드·플레이어·렌더러 수명, 저장 세션 |
-| Core/GameClock.cs | 고정 틱, 누적 시간, 보간 비율, 밀린 시간 제한 |
-| Physics/ | 입력과 그래픽에서 분리한 플레이어 물리, 축별 swept 충돌, DDA 레이캐스트, 카메라 벽 검사 |
-| World.cs 및 World/ | 유한 월드 API, 청크 저장소, 지형, 저장·복원, 편집 이력·백업 |
-| BlockCatalog.cs / BlockPalette.cs | byte 블록 ID와 정적 메타데이터, 검색·분류·9칸 퀵바 선택 |
-| Circuits/ | 변경 이벤트, 인접 그래프, 연결 집합, 증분 전원 계산 |
-| Rendering/ / BlockRenderer.cs | CPU 그리디 메시, 프러스텀 컬링, GPU 캐시, 절차적 atlas·shader |
-| SelfTests.cs / Tests/ | 게임 규칙·저장·청크·메시·물리·조작 검사와 CPU 벤치마크 |
+| Core/Game.cs and partial classes | window, frame loop, input / UI, lifetime of world, player and renderer, save session |
+| Core/GameClock.cs | fixed tick, accumulated time, interpolation ratio, cap on backlog |
+| Physics/ | player physics separated from input and graphics, per-axis swept collision, DDA raycast, camera wall check |
+| World.cs and World/ | finite world API, chunk store, terrain, saving / restoring, edit history and backups |
+| BlockCatalog.cs / BlockPalette.cs | byte block IDs and static metadata, search / categories / 9-slot hotbar selection |
+| Circuits/ | change events, adjacency graph, connected sets, incremental power calculation |
+| Rendering/ / BlockRenderer.cs | CPU greedy meshing, frustum culling, GPU cache, procedural atlas / shaders |
+| SelfTests.cs / Tests/ | checks for game rules, saving, chunks, meshes, physics and controls, and CPU benchmarks |
 
-## 틱과 물리
+## Ticks and physics
 
-현재 실제 게임은 GameClock(60, 8)을 사용한다. 기본 생성자도 60 TPS이며 목표 20 TPS는 Phase 01 작업이다. 스텝은 1/60초, 입력 프레임 시간 상한은 0.25초, 프레임당 최대 실행은 8틱이다. 초과 시간은 DroppedSeconds에 기록하고 Alpha는 남은 틱 비율을 1 미만으로 제공한다.
+At the time the real game used GameClock(60, 8). The default constructor was also 60 TPS, and the 20 TPS target was Phase 01 work. The step was 1/60 s, the input frame time cap 0.25 s and at most 8 ticks ran per frame. Excess time was recorded in DroppedSeconds and Alpha gave the remaining tick fraction as less than 1.
 
-GameSimulation.CaptureInput은 매 렌더 프레임 마우스 회전을 적용하고 이동/누른 상태를 수집한다. 점프 눌림은 다음 틱까지 보존하고 설치·레버·실행 취소/재실행은 큐에 넣는다. SimulationTick은 물리, 액션, 채굴과 회로 대기를 처리한다. 위치는 이전/현재 발 위치를 보간한다. 메뉴·일시정지·로드에서는 누적 시간과 대기 입력을 초기화한다. 비행 전환과 퀵바 선택은 현재 프레임 입력 경로에서 처리된다.
+GameSimulation.CaptureInput applies mouse rotation on every render frame and collects movement / held state. A jump press is kept until the next tick, and placing, levers and undo / redo go into a queue. SimulationTick handles physics, actions, mining and pending circuits. Position is interpolated between the previous and current foot positions. Menus, pause and loading reset the accumulated time and pending input. Toggling flight and selecting a hotbar slot are handled in the current-frame input path.
 
-PlayerBody 기준 상수는 중력 20블록/s², 점프 7블록/s이며 중력을 먼저 적용한다. 수평 이동은 속도 직접 적용으로 관성·마찰·공중 가속도 모델은 없다. 입력 경로의 걷기/달리기/웅크리기 속도는 4/6/1.3블록/s다. Minecraft Java의 정밀한 물리 재현으로 검증된 값은 아니다.
+The PlayerBody reference constants were gravity 20 blocks/s² and jump 7 blocks/s, with gravity applied first. Horizontal movement set the velocity directly, with no inertia, friction or air-acceleration model. Walk / sprint / sneak speeds in the input path were 4 / 6 / 1.3 blocks/s. These are not values verified as a precise reproduction of Minecraft Java physics.
 
-CollisionSystem은 X → Z → Y 순서의 swept 충돌을 해결한다. 반폭 0.29, 서 있는 높이 1.75, 웅크린 높이 1.5, 눈높이 1.62/1.27을 사용한다. 유리는 충돌하고 전선/레버는 충돌하지 않는다. 지상 웅크리기는 지지면을 확인하는 짧은 이동으로 절벽 추락을 막는다. 비행도 벽·바닥·월드 경계와 충돌하며 발 높이 상한은 36이다. VoxelRaycaster는 정규화된 광선의 DDA를 사용하고 CameraRig는 3인칭 카메라의 벽 통과를 제한한다.
+CollisionSystem resolves swept collision in X → Z → Y order. It uses a half-width of 0.29, a standing height of 1.75, a sneaking height of 1.5 and eye heights of 1.62 / 1.27. Glass collides, while wires and levers do not. Sneaking on the ground prevents falling off cliffs with a short move that checks the support surface. Flight also collides with walls, floors and the world boundary, and the foot height limit is 36. VoxelRaycaster uses DDA with a normalized ray, and CameraRig limits the third-person camera from going through walls.
 
-## 콘텐츠와 청크
+## Content and chunks
 
-Block : byte가 런타임 ID와 저장 ID를 함께 담당한다. 총 180개 항목 중 공기와 기반암을 제외한 178개가 설치 가능하며 기존 ID 0–9는 고정이다. 문자열 영구 ID, 범용 Registry와 등록/동결 수명주기는 아직 없다.
+`Block : byte` served as both runtime ID and save ID. Of 180 entries in total, 178 other than air and bedrock were placeable, and the existing IDs 0–9 are fixed. There was no string persistent ID, general Registry or register / freeze lifecycle yet.
 
-World의 유효 범위는 X/Z 0–39, Y 0–27이다. 범위 밖 Get은 공기, Set은 무시한다. ChunkManager 자체는 음수 좌표를 지원하지만 World·충돌·카메라·생성·저장 경로는 유한하다.
+The valid range of World was X/Z 0–39 and Y 0–27. Get outside the range returns air and Set is ignored. ChunkManager itself supports negative coordinates, but the World, collision, camera, generation and save paths were finite.
 
-- Cell은 32비트 정수 좌표이고 플레이어/렌더링은 Vector3 float이다.
-- ChunkCoord는 16³ 청크 주소와 floor division/0–15 로컬 좌표를 제공한다. 음수 경계 테스트가 이미 있다. 임의 청크 주소의 Origin 곱셈에는 별도 오버플로 검사가 없다.
-- Chunk는 비공기 셀이 있을 때만 4,096바이트 배열을 할당한다. 마지막 블록 제거 시 배열을 해제한다.
-- ChunkManager는 희소 딕셔너리와 전역 증가 리비전을 소유한다. 실제 변경은 해당 청크와 기존 면 이웃 메시를 무효화한다. 빈 청크는 제거한다.
-- World.Blocks는 저장/호환성용 44,800바이트 평면 스냅샷이다. 반환 배열 변경으로 라이브 상태를 바꿀 수 없다.
+- Cell is a 32-bit integer coordinate, and the player and rendering use float Vector3.
+- ChunkCoord provides 16³ chunk addresses with floor division and 0–15 local coordinates. Tests for negative boundaries already exist. Multiplying an arbitrary chunk address into Origin has no separate overflow check.
+- A Chunk allocates its 4,096-byte array only when it has non-air cells, and frees the array when the last block is removed.
+- ChunkManager owns a sparse dictionary and a global increasing revision. A real change invalidates that chunk and the existing face-neighbor meshes. Empty chunks are removed.
+- World.Blocks is a 44,800-byte flat snapshot for saving and compatibility. Changing the returned array cannot change the live state.
 
-리비전은 메시 무효화용이며 저장 Dirty Flag가 아니다. 청크 상태 머신, 청크별 디스크 저장, 작업 취소와 스트리밍은 아직 없다. 컬렉션은 동시 읽기/쓰기를 보장하지 않는다.
+The revision is for mesh invalidation and is not a save dirty flag. There was no chunk state machine, per-chunk disk saving, task cancellation or streaming yet. The collections do not guarantee concurrent reads and writes.
 
-WorldGenerator는 시드 기반 노이즈·좌표 해시로 지형/동굴/광석/나무를 생성한다. 현재는 전체 유한 월드를 동기 생성하고 전역 높이 배열과 스폰 평탄화를 사용한다. 새 일반 게임은 시드 2026 자연 지형, new World()는 호환성 검사용 기존 지형/시드 731이 기본이다. 무한 생성에는 경계 연속성과 청크를 가로지르는 나무의 소유권 설계가 필요하다.
+WorldGenerator creates terrain, caves, ores and trees from seed-based noise and coordinate hashes. At the time it generated the whole finite world synchronously, with a global height array and spawn flattening. A new normal game used natural terrain with seed 2026, while `new World()` defaulted to the old terrain with seed 731 for compatibility checks. Infinite generation needs continuity across borders and an ownership design for trees that cross chunks.
 
-## 편집·회로·인벤토리
+## Editing, circuits and inventory
 
-World는 설치·채굴·레버를 트랜잭션으로 기록하고 EditHistory는 셀 상태와 수량 차이를 최대 128개 보관한다. 재생 전 모든 셀/수량/플레이어 중첩을 검사하므로 거부된 실행 취소는 부분 적용되지 않는다. 저수준 Set의 실제 변경은 충돌하는 이력을 초기화한다.
+World records placing, mining and levers as transactions, and EditHistory keeps up to 128 cell-state and count differences. All cells, counts and player overlaps are checked before replay, so a rejected undo is never partially applied. A real change from a low-level Set clears conflicting history.
 
-CircuitSystem은 블록/레버 이벤트 큐, 면 인접 그래프와 연결 집합을 캐시한다. 전원 전환은 해당 집합만 평가하고 부품 편집은 관련 집합을 분할/병합한다. 일반 지형 편집은 회로망을 재계산하지 않는다. 레버 신호는 15, 전선/램프마다 1 감소하고 램프는 종단이다. 전원 변경 셀은 메시를 무효화한다. 생성/로드/공개 상태 직접 수정 뒤에는 Rebuild를 사용한다. 회로 전용 이벤트이며 공개 범용 Event API는 아니다. 예약 틱·방향성 부품·피스톤은 아직 없다.
+CircuitSystem caches a block / lever event queue, a face adjacency graph and connected sets. A power toggle evaluates only that set, and part edits split or merge the related sets. Ordinary terrain edits do not recompute the circuit network. A lever signal is 15 and drops by 1 per wire or lamp, with the lamp as the terminal. Cells whose power changed invalidate their mesh. After generation, loading or directly modifying public state, use Rebuild. This is a circuit-only event, not a public general Event API. There are no scheduled ticks, directional parts or pistons yet.
 
-인벤토리는 블록 ID별 int[180] 수량이다. 시작 시 설치 가능한 블록마다 128개를 지급한다. 9칸 퀵바는 블록 선택 목록이며 아이템 스택 슬롯이 아니다. 36칸 슬롯·스택 제한·제작·드롭 엔티티는 아직 없다.
+The inventory was an int[180] of counts by block ID. At start every placeable block was given 128. The 9-slot hotbar was a list of block choices and not item-stack slots. There were no 36 slots, stack limits, crafting or drop entities yet.
 
-## 렌더링과 GPU 수명
+## Rendering and GPU lifetime
 
-ChunkMesher는 청크와 1블록 halo를 읽고 숨은 면 제거와 그리디 병합을 수행한다. 재질/방향/텍스처 변형/밝기/투명도/램프 상태가 다른 면은 합치지 않는다. 불투명·반투명 CPU 메시와 작은 회로 모델 좌표를 반환한다. 고정 방향별 밝기와 밝은 발광 재질 외형은 있으나 전파되는 Skylight/Blocklight는 없다.
+ChunkMesher reads a chunk plus a 1-block halo and does hidden-face removal and greedy merging. Faces that differ in material, direction, texture variant, brightness, transparency or lamp state are not merged. It returns opaque and translucent CPU meshes and small circuit-model coordinates. There is fixed per-direction brightness and a bright appearance for glowing materials, but no propagated skylight or blocklight.
 
-BlockRenderer.DrawWorld는 렌더링 스레드에서 CPU 메시 생성과 GPU 업로드를 모두 수행한다. 청크 객체 또는 리비전 변경 시 갱신한다. ChunkManager 교체는 전체 캐시 해제, 청크 제거는 다음 그리기에서 해당 캐시 해제를 일으킨다. 현재는 컬링 전에 변경 메시를 만들므로 화면 밖 변경도 CPU 작업을 일으킨다. 거리 컬링은 캐시를 언로드하지 않는다.
+BlockRenderer.DrawWorld performs both CPU mesh generation and GPU upload on the rendering thread. It refreshes when a chunk object or revision changes. Replacing the ChunkManager releases the whole cache and removing a chunk releases its cache on the next draw. Because changed meshes are built before culling, off-screen changes also cause CPU work. Distance culling does not unload the cache.
 
-ChunkMesh는 위치/UV/색 VBO 세 개와 VAO를 소유한다. 용량 내 변경은 버퍼를 재사용하고 초과 시 2배 용량으로 새 메시를 만든 뒤 기존 메시를 해제한다. 빈 메시 변경은 활성 정점 수만 0으로 만들고 용량은 유지한다. Dispose는 중복 호출에 안전하다. 모든 GPU 작업은 렌더링 스레드 계약이며 런타임 스레드 검사로 강제하지는 않는다.
+ChunkMesh owned three VBOs (position / UV / color) and a VAO. A change within capacity reuses the buffers, and exceeding it creates a new mesh with doubled capacity and then releases the old one. Changing to an empty mesh only sets the active vertex count to 0 and keeps the capacity. Dispose is safe to call twice. All GPU work is a rendering-thread contract that is not enforced by a runtime thread check.
 
-종료 시 렌더러는 캐시, material 맵 메모리, 공유 shader와 atlas를 각각 해제한다. Game은 finally에서 렌더러를 해제한 뒤 창/GL 컨텍스트를 닫는다. 초기화 실패에도 atlas/shader 정리 경로가 있다. 반투명 청크는 뒤에서 앞으로 정렬하지만 청크 내부 면 정렬은 없어 겹친 유리의 표시에는 한계가 있다. 이번 Windows OpenGL 엔진 스모크는 종료 후 자원 해제를 확인했다.
+On shutdown the renderer releases the cache, material map memory, the shared shader and the atlas separately. Game releases the renderer in a finally block and then closes the window / GL context. There is a cleanup path for the atlas and shader even when initialization fails. Translucent chunks are sorted back to front, but faces inside a chunk are not sorted, which limits how overlapping glass looks. The Windows OpenGL engine smoke test confirmed resource release after shutdown.
 
-## 저장과 마이그레이션
+## Saving and migration
 
-World.SaveData는 System.Text.Json IncludeFields로 단일 JSON에 저장한다.
+World.SaveData is saved as a single JSON with System.Text.Json IncludeFields.
 
-| 필드 | 현재 계약 |
+| Field | Current contract |
 |---|---|
-| Version | 읽기 1/2, 쓰기 2 |
-| Blocks | byte[44800], JSON Base64 문자열. 인덱스 (y * 40 + z) * 40 + x |
-| Switches | 켜진 레버 셀 배열. Power는 로드 뒤 재계산 |
-| Inventory | v1 10개, v2 180개 정수 |
-| Position / Yaw / Pitch | 유한 값과 위치 경계를 검증. pitch 제한 |
-| Seed / TerrainVersion | 선택적 메타데이터. 누락 시 731/0. 지형 버전 0/1 허용 |
+| Version | read 1/2, write 2 |
+| Blocks | byte[44800] as a JSON Base64 string; index (y * 40 + z) * 40 + x |
+| Switches | array of cells of levers that are on; Power is recomputed after loading |
+| Inventory | 10 integers in v1, 180 in v2 |
+| Position / Yaw / Pitch | finite values and position bounds are validated; pitch is limited |
+| Seed / TerrainVersion | optional metadata; defaults 731 / 0 when missing; terrain versions 0 and 1 allowed |
 
-v1은 블록 ID 0–9만 허용한다. 로드 시 기존 셀·레버·수량을 보존하고 새 블록 170종에 초기 수량을 채운다. v2 수량은 그대로 복원한다. 잘못된 배열/ID/수량/위치/버전은 활성 월드 교체 전에 거부한다. 새 청크 저장소를 준비한 뒤 교체하고 회로/이력을 갱신한다. 알 수 없는 모드 블록의 문자열 ID나 원본 데이터 보존은 현재 없다.
+v1 allows only block IDs 0–9. On load, existing cells, levers and counts are kept and starting counts are filled in for the 170 new blocks. v2 counts are restored as they are. An invalid array / ID / count / position / version is rejected before the active world is replaced. The new chunk store is prepared before replacing, and the circuit and history are updated. There was no preservation of string IDs or original data of unknown mod blocks.
 
-저장은 path.tmp를 먼저 쓴 후 File.Move(overwrite: true)로 교체한다. 부분 JSON을 직접 덮어쓰는 위험은 줄이지만 디렉터리 fsync, 일반 저장 백업이나 손상 파일 자동 복구를 구현한 것은 아니다. WorldSession.Create는 새 월드 교체 전에 기존 월드를 backups/world-<UTC>-<GUID>.json으로 저장한다. Phase 02/03의 새 형식 이행에는 구형 원본 백업과 재시도 가능한 마이그레이션이 필요하다.
+Saving writes path.tmp first and then replaces with File.Move(overwrite: true). This reduces the risk of overwriting a partial JSON directly, but does not implement a directory fsync, a normal-save backup or automatic recovery of a damaged file. WorldSession.Create saves the old world to backups/world-<UTC>-<GUID>.json before replacing it with a new world. The new-format migration of Phase 02/03 needs a backup of the old original and a retryable migration.
 
-게임 데이터는 LocalApplicationData/BlockCircuit에 저장한다. 별도 settings.json v1은 FPS/FOV/감도/거리/퀵바/선택 슬롯을 저장하고 8칸 퀵바를 9칸으로 이행한다. 잘못된 설정은 기본값과 경고로 처리한다.
+Game data is saved in LocalApplicationData/BlockCircuit. A separate settings.json v1 stores FPS / FOV / sensitivity / distance / hotbar / selected slot and migrates the 8-slot hotbar to 9 slots. Invalid settings are handled with defaults and a warning.
 
-## 검증과 남은 격차
+## Verification and remaining gaps
 
-기존 5개 헤드리스 명령의 총 229개 판정을 Debug/Release 각각 통과했다. 기존 7개 Release 그래픽 모드도 Windows에서 종료 코드 0으로 실행했다. CPU 벤치마크와 그래픽 원본은 기준선 폴더에 분리했다. CPU 시간/관리 할당은 FPS·P95/P99·상주 메모리·GPU 메모리·장시간 안정성 측정이 아니다.
+A total of 229 verdicts in the five existing headless commands passed in each of Debug and Release. The seven existing Release graphics modes also ran on Windows with exit code 0. CPU benchmarks and graphics originals are separated in the baseline folder. CPU time and managed allocation are not measurements of FPS, P95/P99, resident memory, GPU memory or long-run stability.
 
-CI build.yml은 Ubuntu 24.04/Windows의 .NET 10 Release 헤드리스 검사, Linux Xvfb/Mesa 그래픽 검사와 Windows self-contained 배포를 구성한다. 이는 구성 검토이며 이번에 원격 CI를 실행한 결과는 아니다. 로컬 출력은 bin/x64/<Configuration>/net10.0이었다. 검증 도구는 실제 출력 경로를 확인해야 한다.
+CI build.yml configured .NET 10 Release headless checks on Ubuntu 24.04 / Windows, Linux Xvfb / Mesa graphics checks and a Windows self-contained deployment. That was a review of the configuration, not the result of running remote CI. The local output was bin/x64/<Configuration>/net10.0, so verification tools must check the actual output path.
 
-주요 확장 경계는 60→20 TPS와 물리 규칙, byte→Registry ID, 유한 World→청크 저장/스트리밍, 슬롯 인벤토리/제작, 전파 조명/시간, 유체, 고급 회로, 엔티티/AI와 날씨다. 기존 기능과 저장 호환성을 유지하며 [단계 순서](roadmap.md)에 따라 보강한다.
+The main expansion boundaries are 60 → 20 TPS and physics rules, byte → Registry ID, finite World → chunk saving / streaming, slot inventory / crafting, propagated lighting / time, fluids, advanced circuits, entities / AI and weather. They are strengthened in the [phase order](roadmap.md) while keeping existing features and save compatibility.

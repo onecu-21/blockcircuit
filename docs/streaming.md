@@ -1,84 +1,84 @@
-# Phase 04 청크 스트리밍
+# Phase 04 chunk streaming
 
-C# / .NET 10을 유지한다. 기존 [저장 형식](storage.md)의 v4 청크 파일을 재사용하고, 월드 전체를 한 번에 메모리에 올리는 경로와 플레이어 주변만 유지하는 경로를 구분한다. 낙하 블록은 [falling-blocks.md](falling-blocks.md)를 따른다.
+Stays on C# / .NET 10. It reuses the v4 chunk files of the existing [save format](storage.md), and distinguishes the path that loads the whole world into memory at once from the path that keeps only the area around the player. Falling blocks follow [falling-blocks.md](falling-blocks.md).
 
-## 좌표와 생성
+## Coordinates and generation
 
-World.CreateStreaming(seed, registries)는 스트리밍 월드를 만들고 WorldStreamer가 필요한 열을 불러온다. ColumnCoord는 X/Z 청크 좌표이며 한 열의 기본 생성 범위는 Y=0–63, 즉 16³ 청크 네 개다. 새 블록 설치 범위는 Y=0–255다.
+World.CreateStreaming(seed, registries) creates a streaming world and WorldStreamer loads the columns that are needed. ColumnCoord is an X/Z chunk coordinate and the default generated range of a column is Y=0–63, that is four 16³ chunks. The block placement range is Y=0–255.
 
-StreamingTerrainGenerator.Version은 3이다. Generate(seed, coord, cancellationToken)는 독립적인 Block[4096]을 반환하며 World·입력·GPU에 접근하지 않는다. 노이즈는 전역 좌표와 시드로 계산한다. 나무는 경계를 넘어 닿을 수 있는 이웃 뿌리도 평가하고 전역 우선순위와 줄기 우선 규칙을 적용하므로 청크 생성 순서가 수관을 바꾸지 않는다. GetBlock과 SurfaceHeight는 같은 전역 필드의 좌표 조회다. 
+StreamingTerrainGenerator.Version is 3. Generate(seed, coord, cancellationToken) returns an independent Block[4096] and never touches the World, input or GPU. Noise is computed from global coordinates and the seed. Trees also evaluate neighboring roots that can reach across a border and apply a global priority and a trunk-first rule, so the order of chunk generation does not change the canopy. GetBlock and SurfaceHeight are coordinate lookups on the same global field.
 
-버전 3은 해수면 21, 스폰 평지 높이 24이며 평지에서 주변 지형까지 48블록에 걸쳐 이어진다. 넓은 기후 필드로 숲·평원·사막을 나누고 산은 일부 구역에만 만든다. 광석은 4³ 칸 안에 머무는 작은 광맥이다. 해수면 아래의 빈 칸은 정지한 물로 채우고, 호수 바닥 아래에는 동굴을 두껍게 띄운다.
+Version 3 has sea level 21 and a spawn plain height of 24, blending from the plain into the surrounding terrain over 48 blocks. A wide climate field separates forest, plains and desert, and mountains appear only in some regions. Ore is a small vein that stays inside a 4³ cell box. Empty cells below sea level are filled with still water, and caves are kept thickly away under lake bottoms.
 
-버전 2로 만든 월드는 GenerationVersion 2를 저장하고 있어 새 영역도 계속 버전 2로 생성한다. 버전 2의 출력은 해시 검사로 고정한다. 버전 2의 스폰 근처는 높이 9의 평지다.
+Worlds made with version 2 store GenerationVersion 2, so new areas keep being generated with version 2. The output of version 2 is pinned by a hash check. Near the spawn, version 2 is a plain at height 9.
 
-저장 Cell은 signed int이며 청크 원점이 int에 들어오는 범위만 허용한다. 플레이어와 낙하 블록은 float 좌표의 정밀도를 고려해 현재 X/Z 약 ±1,000,000블록 범위에서 동작한다. 저장 좌표 범위가 모든 좌표에서 같은 렌더링 정밀도를 보장한다는 뜻은 아니다.
+The stored Cell is a signed int and only ranges where the chunk origin fits in an int are allowed. Players and falling blocks work within about ±1,000,000 blocks of X/Z at present, considering the precision of float coordinates. The range of stored coordinates does not mean the same rendering precision at every coordinate.
 
-기존 유한 월드는 현재 청크의 블록과 편집을 보존한 채 스트리밍을 켤 수 있다. 이미 알려진 열은 재생성하지 않는다. 새 영역에는 저장된 GenerationVersion(구형은 2)의 생성기를 적용하므로 과거 생성기의 가장자리와 새 영역 사이에는 절벽이나 높이 차이가 생길 수 있다. 구형 월드 전체를 새 지형으로 덮어쓰는 마이그레이션은 하지 않는다.
+An existing finite world can turn on streaming while keeping the blocks and edits of the current chunks. Columns that are already known are not regenerated. New areas use the generator of the stored GenerationVersion (2 for old ones), so a cliff or height difference can appear between the edge of the old generator and the new area. There is no migration that overwrites a whole old world with new terrain.
 
-## 소유권과 작업 흐름
+## Ownership and work flow
 
-WorldStreamer.Update(player, radiusChunks)는 월드 소유 스레드에서 호출한다. 플레이어 중심 정사각형 안의 열을 거리 제곱 우선순위로 요청한다. 기본 radiusChunks는 2이며 API 허용 범위는 0–8이다. 실제 게임은 표시 거리 설정과 연결할 수 있다.
+WorldStreamer.Update(player, radiusChunks) is called on the world's owner thread. It requests the columns inside a square around the player with a squared-distance priority. The default radiusChunks is 2 and the API accepts 0–8. The real game can link it to the view distance setting.
 
-| 작업 | 실행 위치 | 기본 예산 |
+| Work | Where it runs | Default budget |
 |---|---|---|
-| 저장 청크 읽기·검증 또는 새 지형 생성 | 백그라운드 Task | 동시에 최대 2개 열 작업 |
-| 완료된 열의 World 반영 | 소유 스레드 | 프레임당 최대 1개 열 |
-| 저장할 Dirty 청크 스냅샷 캡처 | 소유 스레드 | 프레임당 최대 2개 청크 |
-| 먼 열 해제 | 소유 스레드 | 프레임당 최대 1개 열 |
-| CPU 메시 생성 | 백그라운드 ChunkMeshScheduler | 동시에 최대 2개 청크 |
-| GPU 버퍼 갱신·해제 | 렌더링 스레드 | 렌더러 업로드 예산 적용 |
+| Read and verify stored chunks, or generate new terrain | background Task | at most 2 column jobs at once |
+| Apply a finished column to the World | owner thread | at most 1 column per frame |
+| Capture a snapshot of dirty chunks to save | owner thread | at most 2 chunks per frame |
+| Release a far column | owner thread | at most 1 column per frame |
+| CPU mesh generation | background ChunkMeshScheduler | at most 2 chunks at once |
+| GPU buffer update and release | render thread | renderer upload budget applies |
 
-StreamingOptions는 MaxLoadJobs, MaxIntegrationsPerFrame, MaxUnloadsPerFrame, MaxSaveCapturesPerFrame, UnloadMargin, MaxResidentColumns를 제공한다. 기본 언로드 여유 반경은 1개 열, 상주 열 상한은 256개다. 이 상한에는 알려진 빈 열도 포함한다. 보존해야 하는 낙하 열과 작업이 상한을 채우면 추가 로딩을 기다린다.
+StreamingOptions provides MaxLoadJobs, MaxIntegrationsPerFrame, MaxUnloadsPerFrame, MaxSaveCapturesPerFrame, UnloadMargin and MaxResidentColumns. The default unload margin radius is 1 column and the resident column limit is 256, which includes known empty columns. When falling columns that must be kept and jobs fill the limit, further loading waits.
 
-로딩 작업은 호출 시점의 저장 참조·시드·동결 Registry를 받는다. worker는 라이브 월드 컬렉션을 읽거나 변경하지 않는다. 플레이어가 요청 범위를 벗어나면 취소하고, 완료된 작업도 아직 필요한 열인지 소유 스레드에서 다시 검사한다. 취소한 작업을 실제 완료 전에 목록에서 지우지 않아 작업 개수 상한을 지킨다. 실패는 LastError에 남고 같은 열은 대기 후 재시도한다.
+A load job receives the stored reference, seed and frozen Registry at the time of the call. The worker never reads or changes live world collections. If the player leaves the requested range it is cancelled, and even a finished job is checked again on the owner thread for whether the column is still needed. A cancelled job is not removed from the list before it really finishes, which keeps the job count limit. Failures are left in LastError and the same column is retried after a wait.
 
-## CPU 메시와 GPU 자원
+## CPU mesh and GPU resources
 
-ChunkMesher.Capture(world, coord)는 소유 스레드에서 18³ 블록 halo, 램프 전원과 회로 위치를 복사한다. ChunkMeshSnapshot의 배열은 외부에 노출하지 않으며 메타데이터는 동결된 BlockRegistry를 공유한다. Build(snapshot, greedy, cancellationToken)는 이 스냅샷만 읽어 CPU 메시를 만든다. 기존 Build(world, coord)도 동기 검증 경로로 남아 있다.
+ChunkMesher.Capture(world, coord) copies the 18³ block halo, lamp power and circuit positions on the owner thread. The arrays of ChunkMeshSnapshot are not exposed outside and the metadata shares the frozen BlockRegistry. Build(snapshot, greedy, cancellationToken) reads only this snapshot to build the CPU mesh. The old Build(world, coord) remains as a synchronous verification path.
 
-### 구석 그림자
+### Corner shadows
 
-불투명 면의 각 꼭짓점은 면 앞쪽의 옆 두 칸과 대각선 한 칸을 보고 밝기를 정해 정점 알파(128/175/215/255)에 담는다. 유리·발광 면은 적용하지 않고, 유리·전선·레버는 그림자를 만들지 않는다. 네 꼭짓점의 값이 같은 면만 병합한다. 어두운 쪽 대각선을 피해 삼각형을 나눈다.
+Each vertex of an opaque face looks at the two side cells and one diagonal cell in front of the face to decide its brightness, stored in the vertex alpha (128 / 175 / 215 / 255). It is not applied to glass or glowing faces, and glass, wires and levers cast no shadow. Only faces whose four vertex values are equal are merged. The triangles are split to avoid the darker diagonal.
 
-대각선 칸을 읽으므로 청크 가장자리·모서리 편집은 대각선 청크의 메시도 무효화하고, 청크의 설치·제거·언로드는 이웃 26개를 무효화한다. 저장 대상은 늘지 않는다.
+Because diagonal cells are read, an edit at a chunk edge or corner also invalidates the meshes of the diagonal chunks, and placing, removing or unloading a chunk invalidates its 26 neighbors. The set of things to save does not grow.
 
-ChunkMeshScheduler.Request는 청크 객체·메시 리비전·수명주기 작업 토큰을 함께 보관한다. CancelObsolete와 TryTakeCompleted는 편집, 이웃 경계 변경, 월드 교체, 언로드와 청크 재생성으로 오래된 결과를 거부한다. 취소한 worker도 완료·예외를 관찰할 때까지 예산에 포함한다.
+ChunkMeshScheduler.Request keeps the chunk object, mesh revision and lifecycle job token together. CancelObsolete and TryTakeCompleted reject stale results caused by edits, neighbor border changes, world replacement, unloading and chunk regeneration. A cancelled worker is also counted in the budget until its completion or exception is observed.
 
-CPU 완료만으로 Ready 상태가 되지 않는다. 렌더링 소유자가 GPU 업로드에 성공한 뒤 CompleteMeshing(token)을 호출한다. 업로드 실패는 Fail, 결과 폐기는 Cancel로 해당 작업을 끝낸다. 창·GL 컨텍스트가 닫히기 전에 worker를 취소·관찰하고 GPU 캐시를 해제한다. 표시 거리와 프러스텀은 그리기 및 요청 우선순위에 쓰며, GPU API를 worker에서 호출하지 않는다.
+CPU completion alone does not make a chunk Ready. The rendering owner calls CompleteMeshing(token) after the GPU upload succeeds. A failed upload ends that job with Fail and a discarded result with Cancel. Before the window / GL context closes, workers are cancelled and observed and the GPU cache is released. View distance and the frustum are used for drawing and request priority, and GPU APIs are never called from a worker.
 
-## 저장 후 해제와 재진입
+## Release after saving and re-entry
 
-먼 열에 Dirty 청크나 삭제 tombstone이 있으면 먼저 저장을 요청한다. StreamingSaveSession은 청크 콘텐츠 세대와 팔레트 데이터를 프레임별로 캡처하고, 분리된 저장용 월드에 메타데이터와 낙하 상태를 함께 복사한다. 백그라운드 작업은 이 분리된 상태만 직렬화하고 파일을 커밋한다.
+If a far column has dirty chunks or deletion tombstones, saving is requested first. StreamingSaveSession captures the chunk content generation and palette data frame by frame, and copies the metadata and falling state into a detached save world. The background job serializes only this detached state and commits the files.
 
-저장 영수증은 원래 콘텐츠 세대와 함께 돌아온다. 소유 스레드는 같은 세대만 MarkSaved하므로 캡처 뒤 발생한 편집은 계속 Dirty로 남아 다음 저장을 기다린다. 실패한 저장은 LastError를 보고하며 Dirty 열을 해제하지 않는다. 정상 저장 후에만 메모리 청크를 Evict하고 렌더러가 해당 GPU 캐시를 해제한다. 활성 낙하 블록이 사용하는 열은 고정하여 중간 상태를 잃지 않는다.
+A save receipt comes back with the original content generation. The owner thread calls MarkSaved only for the same generation, so an edit made after the capture stays dirty and waits for the next save. A failed save reports LastError and does not release the dirty column. Memory chunks are evicted only after a successful save, and the renderer releases that GPU cache. Columns used by active falling blocks are pinned so intermediate state is not lost.
 
-v4 매니페스트에는 다음 정보를 추가한다.
+The v4 manifest gains the following information.
 
-| 필드 | 의미 |
+| Field | Meaning |
 |---|---|
-| IsStreaming | 스트리밍 월드 여부 |
-| GenerationVersion | 새 영역의 지형 생성 버전 |
-| KnownColumns | 생성·방문한 열; 블록이 없는 상태도 보존 |
-| FallingBlocks | 활성 낙하와 대기 후보 상태 |
-| Chunks | 현재 메모리에 없는 청크도 포함한 영구 파일 참조 |
+| IsStreaming | whether the world is a streaming world |
+| GenerationVersion | terrain generation version of new areas |
+| KnownColumns | generated or visited columns; also keeps the state with no blocks |
+| FallingBlocks | state of active falling blocks and pending candidates |
+| Chunks | persistent file references, including chunks not currently in memory |
 
-KnownColumns에 있는 빈 열은 로드 시 빈 상태로 복원한다. StoredChunkReferences는 언로드된 청크의 파일을 계속 참조하므로 이후 다른 열을 저장해도 멀리 있는 편집이 사라지지 않는다. 로딩 중 참조한 파일은 RetainedChunkFiles로 보호해 저장 정리가 worker의 입력 파일을 먼저 지우지 않게 한다.
+An empty column in KnownColumns is restored as empty on load. StoredChunkReferences keeps referencing the files of unloaded chunks, so saving other columns later does not make an edit far away disappear. Files referenced during loading are protected with RetainedChunkFiles so save cleanup never deletes a worker's input file first.
 
-명시적인 저장·종료는 FlushSaves로 대기 저장을 관찰하고 현재 상태를 마저 저장한다. 단일 파일 ExportSnapshot은 언로드된 저장 청크도 모아 내보낸다. 기존 v1/v2/v3 읽기와 원본 백업, v4 체크섬·복구 규칙은 유지한다.
+An explicit save or quit observes pending saves with FlushSaves and saves the current state as well. The single-file ExportSnapshot also collects and exports unloaded stored chunks. The reading of existing v1 / v2 / v3, the backup of originals and the v4 checksum / recovery rules are kept.
 
-## 입력과 현재 한계
+## Input and current limits
 
-미로딩 열은 이동·낙하에 빈 공간으로 간주하지 않는다. IsCellAvailable이 거짓인 셀은 충돌 경계가 되고, 착지나 낙하는 해당 열이 준비될 때까지 기다린다. 음수 좌표에서도 플레이어 충돌·시점·설치를 같은 전역 좌표로 처리한다.
+Unloaded columns are not treated as empty space for movement or falling. A cell for which IsCellAvailable is false becomes a collision boundary, and landing or falling waits until that column is ready. Player collision, view and placement use the same global coordinates in negative coordinates too.
 
-예산은 처리 개수의 상한이며 모든 프레임의 시간을 보장하는 밀리초 제한은 아니다. 스냅샷 캡처·완료 반영·분리 저장 상태 준비에는 소유 스레드 작업이 남아 있다. 명시적 로드·저장과 종료 대기는 동기 작업을 포함한다. 최대 반경·다수 편집·대량 낙하의 실제 비용은 벤치마크와 장시간 검증 기록으로 판단해야 한다.
+Budgets are limits on the number of items processed and not millisecond limits that guarantee the time of every frame. Owner-thread work remains in snapshot capture, applying completions and preparing the detached save state. Explicit load / save and waiting at exit include synchronous work. The real cost of the maximum radius, many edits and mass falling must be judged from benchmarks and long-run validation records.
 
-청크 개수와 실제 메모리, 디스크 공간은 유한하다. 높이·실용 좌표 제한·상주 상한을 벗어나는 확장은 별도 설계가 필요하다. 다른 Phase의 몹·유체·날씨가 이 스트리밍 단계에서 구현된 것은 아니다.
+The number of chunks, real memory and disk space are finite. Extensions beyond the height, practical coordinate limit and resident limit need a separate design. Mobs, fluids and weather of other phases are not implemented in this streaming phase.
 
-## 현재 게임 연결과 추가 경계
+## Connection to the current game and extra boundaries
 
-실제 Game은 새 월드부터 스트리밍을 사용하고, 구형 v4는 참조를 지연 로드한다. 현재 게임은 최대 상주 열512개를 허용하며 API 기본값은256개다. 메모리 압력에서는 언로드 여유 반경을 줄여 플레이어 중심 열을 먼저 확보한다. 로드·저장 오류는 game.log와 화면 알림으로 전달한다. GPU 업로드는 실제 렌더 스레드에서 프레임당 최대2청크로 제한하며 CPU 작업 스레드에서 호출하면 거부한다.
+The real Game uses streaming from new worlds on, and an old v4 lazily loads its references. The current game allows at most 512 resident columns while the API default is 256. Under memory pressure the unload margin radius is reduced so that the columns around the player are secured first. Load and save errors are delivered to game.log and an on-screen notice. GPU upload is limited to at most 2 chunks per frame on the real render thread and is refused when called from a CPU worker thread.
 
-자동 저장 주기는 렌더 프레임 수가 아닌20TPS의200틱이다. 저장 포즈는 yaw/pitch까지 보존한다. 플레이 범위 밖의 구형 Y참조는 파일에 보존하고 거주 메모리로 불러오지 않는다. 저장된 한 열의 읽기 바이트는 기본16MiB로 제한한다. 미로딩 저장 청크의 직접 수정을 거부하므로 나머지 저장 셀이 덮어써지지 않는다.
+The autosave period is 200 ticks of 20 TPS rather than a number of render frames. The saved pose keeps yaw / pitch too. Old Y references outside the play range are preserved in the file and not loaded into resident memory. The bytes read for one stored column are limited to 16 MiB by default. Direct modification of an unloaded stored chunk is refused, so the remaining stored cells are not overwritten.
 
-명시적 Save/Load/내보내기·최종 Flush는 동기 완료할 수 있다. 창을 닫거나 세션을 바꾸기 전에 작업을 취소·관찰하여 오래된 완료가 게시되지 않게 한다. 검증 수치와 실제 측정은 [Phase04 검증 기록](validation/phase04/README.md)에 보존한다.
+Explicit Save / Load / export and the final Flush can complete synchronously. Before closing the window or switching sessions, work is cancelled and observed so a stale completion is never published. The validation numbers and real measurements are kept in the [Phase 04 validation record](validation/phase04/README.md).

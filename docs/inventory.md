@@ -1,38 +1,38 @@
-# 슬롯 인벤토리와 제작
+# Slot inventory and crafting
 
-Phase 05, .NET 10. 실제 게임은 슬롯 인벤토리를 사용한다. [검증 기록](validation/phase05/README.md)에 Debug/Release 회귀, 네이티브 UI 및 CPU 측정을 보존했다.
+Phase 05, .NET 10. The real game uses the slot inventory. The [validation record](validation/phase05/README.md) keeps the Debug / Release regression, native UI and CPU measurements.
 
-## 슬롯과 수량
+## Slots and counts
 
-`PlayerInventory`의 36칸 중 0–8은 핫바, 9–35는 가방이다. 2×2 개인 제작 입력 4칸, 3×3 제작대 입력 9칸, 마우스로 든 Cursor는 별도다. 각 스택은 영구 `ContentId`와 양의 수량을 갖는다. 등록 시 `ItemDefinition.MaxStack`을 1–1024로 검증하며 기본값은 64다. 실제 슬롯은 등록된 제한을 따른다. 읽기 전용 슬롯 목록을 노출하고 변경은 모델 API를 통한다.
+Of the 36 slots of `PlayerInventory`, 0–8 are the hotbar and 9–35 the bag. The 4 input slots of 2×2 personal crafting, the 9 input slots of 3×3 crafting-table crafting and the mouse-held Cursor are separate. Each stack has a persistent `ContentId` and a positive count. `ItemDefinition.MaxStack` is validated as 1–1024 at registration, with a default of 64, and real slots follow the registered limit. A read-only slot list is exposed and changes go through the model API.
 
-기존 총수량 형식은 36칸보다 훨씬 많은 재료를 갖고 있다. 이행 시 설정의 핫바를 우선해 각 스택을 배치하고 남은 수량은 Reserve에 보존한다. 새 게임도 기존 시작 재료의 총수량을 유지하며 가방 27칸을 비워 둔다. 블록 라이브러리에서 소유한 스택을 핫바로 이동하거나 보관함에서 꺼낼 수 있다. 슬롯이 가득 차 있고 교체할 재료가 보관함에만 있다면 공간을 먼저 확보해야 한다. 이행·자동 부품 회수의 초과분 보존이 목적이며, 일반 광질을 무제한 보관함으로 보내지는 않는다.
+The old total-count format holds far more material than 36 slots. During migration each stack is placed with the settings' hotbar first and the remainder is kept in Reserve. A new game also keeps the total of the old starting materials and leaves the 27 bag slots empty. You can move an owned stack from the block library to the hotbar, or take it out of the reserve. If the slots are full and the material to swap in is only in the reserve, you must free space first. The purpose is to preserve overflow from migration and automatic part recovery; ordinary mining is never sent to an unlimited reserve.
 
-일반 채굴은 광물과 함께 떨어져 나갈 전선/레버까지 담을 수 있는지 먼저 확인한다. 공간이 없으면 블록을 파괴하지 않는다. 설치는 실제 선택 핫바 슬롯에서 하나를 소비한다. 제작 재료·커서·보관함에 있는 수량만으로 설치할 수는 없다. 가운데 클릭과 라이브러리 선택은 소유한 재료를 이동하며 수량을 만들지 않는다.
+Ordinary mining first checks whether the wires / levers that would fall off together with the ore can be held too. If there is no room the block is not destroyed. Placing consumes one from the real selected hotbar slot; you cannot place using only counts in crafting materials, the cursor or the reserve. Middle-click and library selection move owned material and never create counts.
 
-## 조작
+## Controls
 
-| 입력 | 동작 |
+| Input | Action |
 |---|---|
-| E | 개인 인벤토리와 2×2 제작창 열기/닫기 |
-| 제작대 우클릭 | 가까운 제작대의 3×3 제작창 열기. Shift 우클릭은 기존 설치 동작 |
-| 왼쪽 클릭 | 스택 들기, 합치기, 다른 스택과 교환 |
-| 오른쪽 클릭 | 절반 들기, 하나 놓기 |
-| 왼쪽 드래그 | 방문한 호환 슬롯에 균등 분배 |
-| 오른쪽 드래그 | 방문한 슬롯마다 하나씩 놓기 |
-| Shift 클릭 | 핫바 ↔ 가방, 제작 입력 → 소지 슬롯 이동 |
-| 결과 클릭 | 결과를 커서에 받고 재료 소비 |
-| Shift 결과 클릭 | 공간과 재료가 허용하는 만큼 소지 슬롯으로 제작 |
-| Q / Ctrl+Q | 하나 / 전체 스택 버리기. 창에서는 커서 또는 가리킨 슬롯을 사용 |
-| LIBRARY / INVENTORY | 기존 검색·분류 블록 라이브러리와 슬롯 화면 전환 |
+| E | Open / close the personal inventory and 2×2 crafting window |
+| Right-click a crafting table | Open the 3×3 crafting window of the nearby table. Shift right-click keeps the existing placing action |
+| Left click | Pick up, merge or swap with another stack |
+| Right click | Pick up half, place one |
+| Left drag | Distribute evenly over visited compatible slots |
+| Right drag | Place one in each visited slot |
+| Shift click | Hotbar ↔ bag, crafting input → carried slots |
+| Click the result | Receive the result on the cursor and consume materials |
+| Shift-click the result | Craft into carried slots as far as space and materials allow |
+| Q / Ctrl+Q | Drop one / the whole stack. In a window it uses the cursor or the slot you point at |
+| LIBRARY / INVENTORY | Switch between the old search / category block library and the slot screen |
 
-프레임의 마우스 상태는 `InventoryGesture`에 슬롯 식별자로 전달한다. 같은 슬롯을 중복 방문해도 한 번만 분배한다. 창/월드 전환 시 진행 중 제스처를 취소하며, 이미 든 아이템은 커서에 남는다. 제작 입력과 커서는 창을 닫아도 보존되고 저장된다. 다른 제작대를 열면 같은 개인 3×3 입력을 다시 사용할 수 있다.
+The frame's mouse state is passed to `InventoryGesture` as slot identifiers. Visiting the same slot twice distributes only once. A gesture in progress is cancelled when switching window / world, and an item already held stays on the cursor. The crafting inputs and cursor are kept and saved even when the window is closed. Opening another crafting table lets you reuse the same personal 3×3 input.
 
-## 제작과 JSON
+## Crafting and JSON
 
-`Assets/recipes.json`은 빌드·publish 출력에 복사된다. 기본 34개 레시피는 8종 원목 → 판자, 8종 판자 → 막대·제작대, 광석 블록 압축/해제 4쌍, 석재 벽돌·사암이다. 현재 게임의 블록 재료를 사용하는 프로토타입 레시피이며 제련이나 도구 내구도를 추가하지 않는다.
+`Assets/recipes.json` is copied to the build and publish output (and embedded in the executable as well). The 34 default recipes are 8 kinds of log → planks, 8 kinds of planks → sticks / crafting table, 4 compress / decompress pairs of ore blocks, stone bricks and sandstone. They are prototype recipes that use the current game's block materials, and add no smelting or tool durability.
 
-`RecipeBook.LoadJson`은 이름 중복, 미등록 재료/결과, 잘못된 크기·키·수량을 거부한다. 파일은 최대 1MiB, 레시피는 최대 4096개다. shaped는 1–3행/열 패턴을 공백 정리한 뒤 이동·좌우 반전해서 비교하고, shapeless는 같은 재료가 여러 번 필요한 경우까지 정확한 다중집합으로 비교한다. 레시피 바깥의 추가 입력은 허용하지 않는다. 태그·대체 재료·제련 레시피·런타임 파일 감시는 아직 없다.
+`RecipeBook.LoadJson` rejects duplicate names, unregistered ingredients / results and invalid sizes, keys and counts. The file is at most 1 MiB and there are at most 4096 recipes. A shaped recipe trims blank space of a 1–3 row / column pattern and compares it shifted and mirrored; a shapeless recipe is compared as an exact multiset, including cases where the same ingredient is needed several times. Extra input outside the recipe is not allowed. Tags, substitute materials, smelting recipes and runtime file watching do not exist yet.
 
 ```json
 [
@@ -52,18 +52,18 @@ Phase 05, .NET 10. 실제 게임은 슬롯 인벤토리를 사용한다. [검증
 ]
 ```
 
-미리보기는 수량을 바꾸지 않는다. 결과를 받을 때 입력을 다시 조회하고 분리된 후보 인벤토리에서 재료 차감과 출력 공간을 검증한 뒤 한 번에 반영한다. 결과 커서가 다른 재료를 들고 있거나 목적지가 가득 차면 재료를 소비하지 않는다. 반복 제작은 요청당 최대 1024회로 제한한다.
+A preview never changes counts. When the result is taken, the inputs are looked up again and the material deduction and output space are verified on a detached candidate inventory before being applied at once. If the result cursor holds another material or the destination is full, no materials are consumed. Repeated crafting is limited to 1024 times per request.
 
-## 버리기와 저장
+## Dropping and saving
 
-버린 아이템은 GUID·문자열 ID·수량·위치·줍기 가능 틱을 가진 제한된 월드 pickup이다. 최대 4096개이며, 생성 실패 시 소지품을 차감하지 않는다. 게임의 20 TPS 경로에서 20틱 후 1.5블록 이내 접근하면 소지 공간을 확인해 한 번만 회수한다. 공간이 없거나 모드가 누락되었으면 그대로 보존한다. 언로드된 열에서는 회수하지 않는다.
+A dropped item is a bounded world pickup that has a GUID, string ID, count, position and a pickup-allowed tick. There are at most 4096, and if creating one fails the inventory is not reduced. On the game's 20 TPS path, after 20 ticks, when you come within 1.5 blocks, free carrying space is checked and the item is collected only once. If there is no space, or the mod is missing, it is kept as it is. It is not collected in an unloaded column.
 
-이 단계의 pickup은 작은 색상 큐브로 표시하는 정지된 레코드다. 중력·투척 궤적·월드 충돌·자동 소멸·일반 엔티티 엔진은 Phase 09 범위로 남겼다. 보관 중인 제작 재료나 버린 아이템을 임의로 삭제하는 타이머는 없다.
+At this stage a pickup is a still record shown as a small colored cube. Gravity, throw trajectories, world collision, automatic despawning and a general entity engine were left to Phase 09. There is no timer that arbitrarily deletes stored crafting materials or dropped items.
 
-v3 portable snapshot과 v4 매니페스트에 선택적 `ItemInventory`를 추가한다. Player는 Slots/Craft2/Craft3/Cursor/Reserve, Drops는 월드 pickup 배열이다. 기존 `Counts`는 슬롯·입력·커서·보관함의 총합을 유지하며 아직 줍지 않은 Drops를 포함하지 않는다. 두 표현이 다르면 로드 전에 거부한다. 배열 크기·스택 한도·좌표·수량·중복 GUID를 검증한 뒤 활성 월드를 교체한다. 기존 v1/v2/v3/v4는 계속 읽으며, 원래 180칸인 v2도 제작대가 추가된 이후 읽을 수 있다. 첫 v4 슬롯 저장은 기존 파일을 `backups/*-legacy-v4-*.json`으로 별도 보존하며 참조 청크도 해당 백업의 .chunks 폴더에 복사한다.
+An optional `ItemInventory` is added to the v3 portable snapshot and the v4 manifest. Player holds Slots / Craft2 / Craft3 / Cursor / Reserve, and Drops is the array of world pickups. The existing `Counts` keeps the total of slots, inputs, cursor and reserve and does not include Drops that have not been picked up. If the two representations disagree the file is rejected before loading. Array sizes, stack limits, coordinates, counts and duplicate GUIDs are validated before the active world is replaced. Existing v1 / v2 / v3 / v4 are still read, and a v2 with the original 180 slots can also be read after the crafting table was added. The first v4 slot save keeps the existing file separately as `backups/*-legacy-v4-*.json` and also copies the referenced chunks into that backup's .chunks folder.
 
-알 수 없는 아이템은 ID와 수량 및 슬롯 위치를 보존한다. 모드가 없을 때는 제작·설치·버리기에 사용하지 않으며 복구 후 원래 아이템으로 사용할 수 있다. 등록된 아이템의 제한을 넘긴 저장은 거부하고, 누락된 아이템은 등록 API 최대치인 1024까지 보존한다.
+An unknown item keeps its ID, count and slot position. While the mod is missing it cannot be used for crafting, placing or dropping, and after recovery it can be used as the original item. A save that exceeds a registered item's limit is rejected, and a missing item is kept up to the registration API maximum of 1024.
 
-기존 `World.Inventory` 배열은 호환용 총수량 뷰다. 실제 슬롯 모드에서 배열을 직접 수정하면 슬롯과 불일치하므로 저장을 거부한다. 도구/테스트의 기존 유한 월드는 `EnableSlotInventory()`로 명시적으로 이행할 수 있다. 슬롯 모드에서는 `World.Items`를 사용한다.
+The old `World.Inventory` array is a compatibility view of total counts. Directly modifying the array in real slot mode would disagree with the slots, so saving is refused. The existing finite worlds of tools and tests can be migrated explicitly with `EnableSlotInventory()`. In slot mode use `World.Items`.
 
-설치·채굴의 실행 취소는 슬롯 배치까지 복원한다. 다른 슬롯 조작·제작·버리기·줍기를 하면 이전 편집 이력을 비워 수량 복제를 막는다. 비동기 저장은 소유 스레드에서 슬롯·제작·커서·pickup을 분리 복사하며 작업 스레드가 실제 인벤토리를 조회하지 않는다.
+Undo of placing and mining also restores the slot layout. Any other slot operation, crafting, dropping or picking up clears the earlier edit history to prevent duplicating counts. An asynchronous save copies the slots, crafting, cursor and pickups separately on the owner thread, and the worker thread never queries the real inventory.
