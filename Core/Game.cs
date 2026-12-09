@@ -51,6 +51,7 @@ sealed partial class Game
         Gfx.SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint);
         try{Gfx.InitWindow(1280,800,"Block Circuit | build, mine, connect");}
         catch(Exception error){GameLog.Write(logPath,"graphics",error.Message);throw;}
+        if(!smoke)Updater.CheckInBackground();
         Gfx.SetWindowMinSize(960,640);Gfx.SetTargetFPS(smoke?60:settings.TargetFps);Gfx.SetExitKey(KeyboardKey.Null);if(FrontendVisible)Gfx.EnableCursor();else Gfx.DisableCursor();
         renderer=new BlockRenderer(world.Registries.Blocks){DrawDistance=settings.DrawDistance};
         if(paletteSmoke)ToggleInventory();

@@ -5,7 +5,8 @@
 JIT 버전은 .NET 런타임을 포함한 단일 실행 파일입니다. AOT 버전은 제공하지 않습니다.
 .NET 별도 설치는 필요 없습니다. SHA-256 파일로 다운로드를 확인할 수 있습니다.
 
-- Windows: `.exe` 실행. 함께 배포된 네이티브 DLL이 있으면 같은 폴더에 놓으세요. `vcruntime140.dll`도 제공합니다.
+- Windows 클라이언트: `BlockCircuit-client-win-x64.msi`를 실행해 설치합니다(GLFW·shaderc·VC 런타임 포함, 시작 메뉴 바로가기 생성). 설치된 게임은 시작할 때 최신 릴리스를 확인하고, 타이틀 화면의 **Update to build N** 버튼으로 SHA-256을 검증한 뒤 새 MSI를 설치합니다. 로컬 빌드는 자동 업데이트하지 않습니다.
+- Windows 서버: `.exe` 실행. `vcruntime140.dll`도 제공합니다.
 - Linux: `chmod +x BlockCircuit-*linux-x64-*` 후 실행. 네이티브 `.so`가 있으면 같은 폴더에 놓으세요.
 - Linux 클라이언트는 X11/OpenGL 및 `libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6`가 필요합니다.
 - JIT 파일은 네이티브 라이브러리를 임시 폴더에 추출합니다. 쓰기 가능한 임시 폴더가 필요합니다.

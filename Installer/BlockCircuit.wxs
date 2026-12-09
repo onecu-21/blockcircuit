@@ -1,0 +1,31 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Build: wix build Installer/BlockCircuit.wxs -d Version=1.0.N -d SourceDir=dist/publish -arch x64 -o BlockCircuit.msi -->
+  <Package Name="BlockCircuit" Manufacturer="BlockCircuit" Version="$(Version)"
+           UpgradeCode="6f1c2b0e-3d54-4a9b-9a7e-b10c0c1cc001" Scope="perMachine" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of BlockCircuit is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="BlockCircuit" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <ComponentGroup Id="GameFiles" Directory="INSTALLFOLDER">
+      <Component Id="GameExe" Guid="6f1c2b0e-3d54-4a9b-9a7e-b10c0c1cc002">
+        <File Id="BlockCircuitExe" Source="$(SourceDir)\BlockCircuit.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="BlockCircuit" WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+        </File>
+      </Component>
+      <Component Id="Glfw" Guid="6f1c2b0e-3d54-4a9b-9a7e-b10c0c1cc003">
+        <File Source="$(SourceDir)\glfw3.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Shaderc" Guid="6f1c2b0e-3d54-4a9b-9a7e-b10c0c1cc004">
+        <File Source="$(SourceDir)\shaderc_shared.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="VcRuntime" Guid="6f1c2b0e-3d54-4a9b-9a7e-b10c0c1cc005">
+        <File Source="$(SourceDir)\vcruntime140.dll" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+    <Feature Id="Main" Title="BlockCircuit" Level="1">
+      <ComponentGroupRef Id="GameFiles" />
+    </Feature>
+  </Package>
+</Wix>

@@ -68,7 +68,8 @@ sealed partial class Game
         if(MenuButton(new(cx-210,top+56,420,44),"Multiplayer",keyboard:titleChoice==1))OpenMultiplayer();
         if(MenuButton(new(cx-210,top+126,202,42),"Options...",keyboard:titleChoice==2))OpenSettings();
         if(MenuButton(new(cx+8,top+126,202,42),"Quit Game",keyboard:titleChoice==3))exitRequested=true;
-        Ui.Text("Block Circuit | Sandbox",18,h-30,14,new Color(220,224,222,255));
+        DrawUpdateEntry(cx,top+180);
+        Ui.Text(Updater.CurrentBuild>0?$"Block Circuit | Sandbox | build {Updater.CurrentBuild}":"Block Circuit | Sandbox",18,h-30,14,new Color(220,224,222,255));
         string note="Your worlds. Your way.";Ui.Text(note,w-Ui.Measure(note,14)-18,h-30,14,new Color(220,224,222,255));
     }
     WorldEntry[] FilteredWorlds()=>worldEntries.Where(e=>e.Name.Contains(worldSearch.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -188,5 +189,20 @@ sealed partial class Game
         if(MenuButton(new(x,y+178,400,42),NetworkClientActive?"Disconnect":"Save and Quit to Title"))SaveAndReturnToTitle();
         if(NetworkActive)MenuCentered("The shared world keeps running.",y+238,14,new Color(230,215,166,255));
         if(frontendStatus.Length>0)DrawTextFit(frontendStatus,x,y+267,14,400,new Color(245,181,153,255));
+    }
+}
+
+sealed partial class Game
+{
+    void DrawUpdateEntry(int cx,int y)
+    {
+        if(!Updater.Supported)return;
+        var state=Updater.State;
+        if(state==Updater.Phase.Available){
+            if(MenuButton(new(cx-210,y,420,40),$"Update to build {Updater.LatestBuild}"))Updater.InstallInBackground(()=>exitRequested=true);
+            return;
+        }
+        if(state is Updater.Phase.Downloading or Updater.Phase.Launching or Updater.Phase.Failed)
+            MenuCentered(Updater.Message,y+12,14,state==Updater.Phase.Failed?new Color(240,150,140,255):new Color(247,231,154,255));
     }
 }
