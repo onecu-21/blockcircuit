@@ -110,7 +110,7 @@ jobs:
           $asset = "BlockCircuit-$($env:APP)-$rid-$($env:MODE)$(if ($IsWindows) { '.exe' })"
           Copy-Item $exe "dist/release/$asset"
           # Include any remaining native dependencies alongside the executable.
-          Get-ChildItem dist/publish -File | Where-Object { $_.Extension -in '.dll','.so' } | Copy-Item -Destination dist/release
+          Get-ChildItem dist/publish -File | Where-Object { $_.Name -match '\.(dll|so)(\.\d+)*$' } | Copy-Item -Destination dist/release
           if ($IsWindows) { Copy-Item "$env:WINDIR/System32/vcruntime140.dll" dist/release/ }
           if ($env:APP -eq 'client') {
             # The client needs GLFW and shaderc beside it, so Windows ships an MSI and Linux a ZIP.
