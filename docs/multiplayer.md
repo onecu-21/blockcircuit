@@ -57,3 +57,24 @@ Undo / redo is supported in single-player. In multiplayer it is not used so that
 ## Skins
 
 A guest can optionally include their skin PNG (64×64 or 64×32, at most 48 KB) in `hello`. The host checks the PNG header and size and passes it to the other players once each in a `skin` message. Skins are not saved in the world.
+
+## Chat and commands
+
+Press **T** (or **/**) in the game to open the chat box, **Enter** to send, **Esc** to cancel, and **Up / Down** to recall earlier lines. Plain text is relayed to everyone as `<Name> text`. A line that starts with `/` is a command. Guests send the line to the host, which runs it and answers only that guest; chat is limited to 256 characters (control characters are dropped) and to one line every 0.4 s per guest.
+
+| Command | Who | What it does |
+|---|---|---|
+| `/help`, `/list` | everyone | Lists the commands the sender may use, or the players online. |
+| `/say <text>` | everyone | Broadcasts a message (the same as plain chat from a guest; shown as `[Name]` for the host and `[Server]` for the console). |
+| `/spawn` | everyone | Sends yourself to the world spawn. |
+| `/spawn <player>` | host / console | Sends another player to spawn. |
+| `/tp [player] <x y z>` or `/tp [player] <player>` | host / console | Teleports a player to coordinates or to another player. |
+| `/give [player] <item> [count]` | host / console | Adds items (`stone`, `blockcircuit:stone`, or the display name with `_` or spaces); count 1-9999. The player's bag must have room. |
+| `/kick <player>` | host / console | Disconnects a guest with the reason "Kicked by the host." |
+| `/stop` | host / console | Stops hosting (in the game) or saves and stops a dedicated server. |
+
+The host and the dedicated-server console have full authority; guests can use only `/help`, `/list`, `/say` and `/spawn` for themselves, so a shared password never grants cheating. A player is the host's own character when `[player]` is left out, and the console must always name a player. Names that contain spaces work. In a singleplayer world the same commands run locally (`/tp` and `/give` act on you).
+
+The **dedicated server** reads commands from its standard input, with or without the leading slash (`list`, `say hello`, `tp Amy 10 64 10`, `give Amy stone 64`, `kick Amy`, `stop`), and prints chat and replies to its console. Under systemd, send them with a FIFO or run the server in a terminal multiplexer; Ctrl+C / SIGTERM still saves and stops.
+
+The wire protocol version is now **3** (a `chat` message in both directions), so a client and a server must come from the same release.

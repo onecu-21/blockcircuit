@@ -9,7 +9,7 @@ sealed partial class Game
     [
         ("W A S D", "Move"), ("Ctrl / W W", "Sprint"), ("Shift", "Sneak / fly down"), ("Space", "Jump / swim up"),
         ("Space Space", "Fly (Creative)"), ("Left mouse", "Mine"), ("Right mouse", "Place / use"), ("Middle mouse", "Pick block"),
-        ("E", "Inventory"), ("1 - 9 / wheel", "Hotbar"), ("Q", "Drop item"), ("F1", "Hide HUD"), ("F2", "Screenshot"),
+        ("E", "Inventory"), ("T or /", "Chat / commands"), ("1 - 9 / wheel", "Hotbar"), ("Q", "Drop item"), ("F1", "Hide HUD"), ("F2", "Screenshot"),
         ("F3 / F4", "Debug"), ("F5", "Camera"), ("F6", "New world"), ("F8", "Multiplayer"), ("F10", "Settings"), ("Ctrl+S / O", "Save / load")
     ];
 

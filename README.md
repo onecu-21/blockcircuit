@@ -51,7 +51,7 @@ In **Multiplayer** on the title screen enter the host IP, port and password and 
 
 Building, mining, circuits and player positions are shared; inventory and crafting materials stay per player, and a returning player gets their items back from the same local profile. When joining from a personal world, save it first and return with **F8 → LEAVE / CLOSE SESSION**. If you joined from the title screen you return to the title screen, and Esc → **Disconnect** also returns to the title. The host saves the shared world. For internet play you must make the TCP port reachable from the internet yourself.
 
-A windowless **dedicated server** is available as a separate download. Run it with `--bind 0.0.0.0 --port 25565 --world data/world.json`, and set the password in the `BLOCKCIRCUIT_SERVER_PASSWORD` environment variable. `--help` lists all options.
+A windowless **dedicated server** is available as a separate download. Run it with `--bind 0.0.0.0 --port 25565 --world data/world.json`, and set the password in the `BLOCKCIRCUIT_SERVER_PASSWORD` environment variable. `--help` lists all options. Type commands such as `list`, `say hello`, `tp Amy 10 64 10`, `give Amy stone 64`, `kick Amy` and `stop` into its console; players press T in the game to chat and use `/help` (see `docs/multiplayer.md`).
 
 See [multiplayer](docs/multiplayer.md) and the [real TCP and graphics validation](docs/validation/multiplayer/README.md).
 

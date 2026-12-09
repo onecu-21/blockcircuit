@@ -4,7 +4,7 @@ if(args.Contains("--mod-tests")){ModTests.Run(args.SkipWhile(a=>a!="--mod-tests"
 if(args.Contains("--startup-smoke-test")){Game.RunStartupSmoke();return;}
 if(args.Contains("--startup-tests")){WorldLibraryTests.Run();StartupFlowTests.Run();UpdaterTests.Run();return;}
 if(args.Contains("--multiplayer-smoke-test")){new Game(smoke:true).RunMultiplayerSmoke();return;}
-if(args.Contains("--multiplayer-tests")){MultiplayerTests.Run();return;}
+if(args.Contains("--multiplayer-tests")){MultiplayerTests.Run();CommandTests.Run();return;}
 if(args.Contains("--multiplayer-session-benchmark")){MultiplayerSessionBenchmark.Run();return;}
 if(args.Contains("--multiplayer-benchmark")){MultiplayerBenchmark.Run();return;}
 if(args.Contains("--inventory-smoke-test")){new Game(smoke:true).RunInventorySmoke();return;}

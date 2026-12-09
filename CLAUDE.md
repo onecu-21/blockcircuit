@@ -26,6 +26,7 @@ Tests are command-line modes of the game executable, dispatched in `Program.cs`.
 - A misspelled flag is not rejected: it launches the normal game (or smoke mode if it ends in `smoke-test`).
 - Benchmarks and smoke tests write JSON/PNG into the current directory, and some of those files are tracked at the repo root. `validate.ps1` runs them from `artifacts/validation/` to avoid overwriting them.
 - A new suite must be added to `Program.cs`, `scripts/validate.ps1`, and both jobs (Linux and Windows) in `.github/workflows/build.yml`.
+- Chat and slash commands live in `Commands/CommandProcessor.cs` (parsing and permissions, headless-tested by `CommandTests` inside `--multiplayer-tests`), `Multiplayer/OperatorCommands.cs` (host and console authority) and `Core/GameChat.cs` (the box); the protocol version in `NetworkProtocol.Version` must change whenever a message type is added.
 - The Windows client ships as an MSI built from `Installer/BlockCircuit.wxs`; installed CI builds (assembly version `0.1.<run number>` (shown as `v0.1.<run number>`)) check GitHub Releases for a newer MSI through `Core/Updater.cs`.
 
 ## Architecture

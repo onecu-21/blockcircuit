@@ -65,6 +65,7 @@ sealed partial class Game
             while(!Gfx.WindowShouldClose()&&!exitRequested)
             {
                 PumpMultiplayer();
+                PumpChat();UpdateChat(smoke);
                 AcceptDroppedSkin();
                 if(!smoke&&FrontendVisible){
                     UpdateFrontend();
@@ -80,7 +81,7 @@ sealed partial class Game
                 if(gameplaySmoke)AdvanceGameplaySmoke(frames);
                 if(controlsSmoke)AdvanceControlsSmoke(frames);
                 if(Gfx.IsKeyPressed(KeyboardKey.F1))hudHidden=!hudHidden;
-                if(!inventoryOpen&&!settingsOpen&&!multiplayerOpen&&!newWorldOpen&&Gfx.IsKeyPressed(KeyboardKey.H))helpOpen=!helpOpen;
+                if(!chatOpen&&!inventoryOpen&&!settingsOpen&&!multiplayerOpen&&!newWorldOpen&&Gfx.IsKeyPressed(KeyboardKey.H))helpOpen=!helpOpen;
                 if(Gfx.IsKeyPressed(KeyboardKey.F3))debugOverlay=!debugOverlay;
                 if(Gfx.IsKeyPressed(KeyboardKey.F4))circuitDebug=!circuitDebug;
                 double frameSeconds=Gfx.GetFrameTime();if(!double.IsFinite(frameSeconds)||frameSeconds<0)frameSeconds=0;messageTime-=(float)Math.Min(frameSeconds,.25);
@@ -89,7 +90,8 @@ sealed partial class Game
                 bool screenshotRequested=!smoke&&Gfx.IsKeyPressed(KeyboardKey.F2);
                 if(Gfx.IsKeyPressed(KeyboardKey.Escape))
                 {
-                    if(multiplayerOpen)CloseMultiplayer();
+                    if(chatOpen)CloseChat();
+                    else if(multiplayerOpen)CloseMultiplayer();
                     else if(newWorldOpen)CloseNewWorld();
                     else if(settingsOpen)CloseSettings();
                     else if(inventoryOpen)ToggleInventory();
@@ -100,14 +102,14 @@ sealed partial class Game
                 if(!multiplayerOpen&&!newWorldOpen&&Gfx.IsKeyPressed(KeyboardKey.F10))
                 {if(settingsOpen)CloseSettings();else OpenSettings();uiToggled=true;}
                 if(!smoke&&!multiplayerOpen&&Gfx.IsKeyPressed(KeyboardKey.F6)){if(newWorldOpen)CloseNewWorld();else OpenNewWorld();uiToggled=true;}
-                if(!paused&&!multiplayerOpen&&!settingsOpen&&!newWorldOpen&&(!inventoryOpen||!searchFocused)&&Gfx.IsKeyPressed(KeyboardKey.E)){ToggleInventory();uiToggled=true;}
+                if(!chatOpen&&!paused&&!multiplayerOpen&&!settingsOpen&&!newWorldOpen&&(!inventoryOpen||!searchFocused)&&Gfx.IsKeyPressed(KeyboardKey.E)){ToggleInventory();uiToggled=true;}
                 if(!multiplayerOpen&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&Gfx.IsKeyPressed(KeyboardKey.F5)){CyclePerspective();uiToggled=true;}
-                if(!smoke&&!multiplayerOpen&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&control)
+                if(!smoke&&!chatOpen&&!multiplayerOpen&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&control)
                 {
                     if(Gfx.IsKeyPressed(KeyboardKey.S)&&!Gfx.IsKeyDown(KeyboardKey.W)){TrySave();uiToggled=true;}
                     if(Gfx.IsKeyPressed(KeyboardKey.O)){TryLoad();uiToggled=true;}
                 }
-                if(!paused&&!multiplayerOpen&&!NetworkConnecting&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&!showcaseSmoke&&!engineSmoke&&!gameplaySmoke&&!terrainSmoke&&!controlsSmoke&&!uiToggled)
+                if(!paused&&!chatOpen&&!multiplayerOpen&&!NetworkConnecting&&!inventoryOpen&&!settingsOpen&&!newWorldOpen&&!showcaseSmoke&&!engineSmoke&&!gameplaySmoke&&!terrainSmoke&&!controlsSmoke&&!uiToggled)
                 {
                     if(startup.AcceptGameplayInput(Gfx.IsMouseButtonDown(MouseButton.Left),Gfx.IsMouseButtonDown(MouseButton.Right),Gfx.IsKeyDown(KeyboardKey.Enter))){CaptureInput();clock.Advance(frameSeconds,SimulationTick);}
                     else if(NetworkActive)clock.Advance(frameSeconds,IdleNetworkTick);
@@ -200,6 +202,7 @@ sealed partial class Game
         DrawPeerNames(camera);
         if(hudHidden&&!multiplayerOpen&&!paused&&!inventoryOpen&&!settingsOpen&&!newWorldOpen){Gfx.EndDrawing();return;}
         DrawHud(width,height,target);
+        DrawChat(width,height);
         if(paused&&!settingsOpen&&!multiplayerOpen&&!newWorldOpen)DrawPauseMenu();
         if(debugOverlay)DrawEngineOverlay();
         if(circuitDebug)DrawCircuitPanel(target);

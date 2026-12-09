@@ -33,3 +33,4 @@ internal sealed record NetState(long Tick,long AckSequence,bool TerrainReady,boo
     FallingBlockSaveState Falling,DroppedItemData[] Drops,NetPower[] Power,ColumnCoord[] Available);
 public sealed record NetCommandResult(long Sequence,bool Accepted,string Reason);
 internal sealed record NetFailure(string Reason);
+internal sealed record NetChat(string Text);

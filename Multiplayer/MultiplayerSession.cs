@@ -72,6 +72,7 @@ public sealed class MultiplayerHost:IDisposable
         public double HorizontalBudget=2.5,VerticalBudget=8;
         public int CommandsThisSecond;
         public bool Active,NeedsSpawnResolution,CorrectPosition;
+        public double NextChat;
         public string Name="",Key="";
         public Guid Id;
         public NetPose Pose=new(new Vector3(20.5f,10.01f,23.5f),0,0);
@@ -116,6 +117,7 @@ public sealed class MultiplayerHost:IDisposable
                     if(!p.Active){if(message.Type!="hello"){Reject(p,"Expected handshake.",now);break;}Hello(p,message.Read<NetHello>(),now);if(!p.Active)break;continue;}
                     if(message.Type=="pose")AcceptPose(p,message.Read<NetPose>(),now);
                     else if(message.Type=="command")Execute(p,message.Read<NetCommand>(),now);
+                    else if(message.Type=="chat")HandleChat(p,message.Read<NetChat>(),now);
                     else{Reject(p,"Unexpected multiplayer message.",now);break;}
                 }
             }catch(Exception e)when(e is JsonException or ArgumentException or InvalidDataException or InvalidOperationException or OverflowException or KeyNotFoundException){
@@ -147,6 +149,67 @@ public sealed class MultiplayerHost:IDisposable
             }catch(Exception e)when(e is IOException or InvalidDataException or InvalidOperationException or ArgumentException or OverflowException){Reject(p,"Could not synchronize this player.",now);}
         }
         fairness++;if(fairness>1000000)fairness=0;
+    }
+    // ---- chat and commands -------------------------------------------------------------------------------------
+    readonly List<string> chatLines=[];
+    /// <summary>Lines the host side should display (chat, command replies). Owner thread only.</summary>
+    public IReadOnlyList<string> DrainChat(){CheckOwner();var result=chatLines.ToArray();chatLines.Clear();return result;}
+    /// <summary>Names of connected guests, not including the host's own player.</summary>
+    public IReadOnlyList<string> GuestNames=>connections.Where(p=>p.Active).Select(p=>p.Name).ToArray();
+    public string HostName=>hostName;
+    public bool IsDedicated=>dedicated;
+    Player? FindGuest(string name)=>connections.FirstOrDefault(p=>p.Active&&string.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase));
+    public Vector3? GuestPosition(string name)=>FindGuest(name)?.Pose.Position;
+    void AddHostLine(string line){chatLines.Add(line);if(chatLines.Count>200)chatLines.RemoveAt(0);}
+    /// <summary>Shows a line to the host and every guest.</summary>
+    public void Broadcast(string line)
+    {
+        CheckOwner();line=CommandProcessor.Clean(line)??"";if(line.Length==0)return;
+        AddHostLine(line);
+        foreach(var p in connections.Where(p=>p.Active))p.Peer.Send(NetMessage.Create("chat",new NetChat(line)));
+    }
+    void Tell(Player p,IEnumerable<string> lines){foreach(var line in lines.Where(l=>l.Length>0))p.Peer.Send(NetMessage.Create("chat",new NetChat(line)));}
+    /// <summary>Moves a guest; the position is validated and the guest gets a correction on the next state message.</summary>
+    public string TeleportGuest(string name,Vector3 position)
+    {
+        CheckOwner();var p=FindGuest(name);if(p is null)return "No such player: "+name;
+        var pose=p.Pose with{Position=position};
+        if(!MultiplayerContent.ValidPose(pose))return "That position is outside the playable area.";
+        p.Pose=pose;p.NeedsSpawnResolution=true;p.CorrectPosition=true;Persist(p);
+        return $"Teleported {p.Name} to {position.X:0.#} {position.Y:0.#} {position.Z:0.#}.";
+    }
+    public string GiveGuest(string name,ItemStack stack)
+    {
+        CheckOwner();var p=FindGuest(name);if(p is null)return "No such player: "+name;
+        if(!p.Bag.TryAdd(stack))return $"{p.Name}'s inventory has no room for that.";
+        Persist(p);return $"Gave {stack.Count} {stack.Id} to {p.Name}.";
+    }
+    public string KickGuest(string name)
+    {
+        CheckOwner();var p=FindGuest(name);if(p is null)return "No such player: "+name;
+        Reject(p,"Kicked by the host.",clock.Elapsed.TotalSeconds);return $"Kicked {name}.";
+    }
+    void HandleChat(Player p,NetChat chat,double now)
+    {
+        string? text=CommandProcessor.Clean(chat?.Text);if(text is null)return;
+        if(now<p.NextChat){Tell(p,["Slow down."]);return;}
+        p.NextChat=now+.4;
+        if(CommandProcessor.IsCommand(text))Tell(p,CommandProcessor.Run(new GuestCommands(this,p),text));
+        else Broadcast($"<{p.Name}> {text}");
+    }
+    sealed class GuestCommands(MultiplayerHost host,Player p):ICommandContext
+    {
+        public string Sender=>p.Name;
+        public bool IsOperator=>false;
+        public IReadOnlyList<string> Players=>(host.dedicated?host.GuestNames:host.GuestNames.Prepend(host.hostName)).ToArray();
+        const string No="You do not have permission to use that command.";
+        public string Teleport(string? target,Vector3 position)=>No;
+        public string TeleportToPlayer(string? target,string destination)=>No;
+        public string Give(string? target,string item,int count)=>No;
+        public string Kick(string target)=>No;
+        public string Stop()=>No;
+        public string Spawn(string? target)=>host.TeleportGuest(p.Name,host.world.Spawn());
+        public string Say(string text){host.Broadcast($"<{p.Name}> {text}");return "";}
     }
     void SendSkins(Player p)
     {
@@ -404,6 +467,10 @@ public sealed class MultiplayerClient:IDisposable
                         var reply=message.Read<NetCommandResult>();
                         if(reply.Sequence<=0||reply.Sequence>lastSent||reply.Reason is null||reply.Reason.Length>128)throw new InvalidDataException("Invalid command reply.");
                         LastReply=reply;break;
+                    case "chat":
+                        var spoken=CommandProcessor.Clean(message.Read<NetChat>().Text);
+                        if(spoken is not null){chatLines.Add(spoken);if(chatLines.Count>200)chatLines.RemoveAt(0);}
+                        break;
                     case "failure":Fail(message.Read<NetFailure>().Reason);return;
                     default:throw new InvalidDataException("Unexpected host message.");
                 }
@@ -434,6 +501,10 @@ public sealed class MultiplayerClient:IDisposable
         if(state.CorrectPosition)positionCorrection=LocalPose;
         Ready=state.TerrainReady;Status=Ready?$"Connected / {Players.Count} players":"Loading shared terrain...";
     }
+    readonly List<string> chatLines=[];
+    public IReadOnlyList<string> DrainChat(){CheckOwner();var result=chatLines.ToArray();chatLines.Clear();return result;}
+    /// <summary>Sends chat text or a slash command; the host answers with chat lines.</summary>
+    public bool Say(string text){CheckOwner();text=CommandProcessor.Clean(text)??"";return text.Length>0&&Ready&&!disposed&&peer.Send(NetMessage.Create("chat",new NetChat(text)));}
     public NetPose? ConsumePositionCorrection(){CheckOwner();var pose=positionCorrection;positionCorrection=null;return pose;}
     public long Request(NetCommand command)
     {

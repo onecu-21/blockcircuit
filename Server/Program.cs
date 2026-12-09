@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 using BlockCircuit;
 
 if(args.Contains("--self-test")){SelfTests.Run();return;}
-if(args.Contains("--multiplayer-tests")){MultiplayerTests.Run();return;}
+if(args.Contains("--multiplayer-tests")){MultiplayerTests.Run();CommandTests.Run();return;}
 if(args.Contains("--help")){
-    Console.WriteLine("BlockCircuit dedicated server: --bind 127.0.0.1 --port 25565 --world data/world.json --seed 2026 --run-seconds 0\nPassword: BLOCKCIRCUIT_SERVER_PASSWORD environment variable. Ctrl+C / SIGTERM saves and stops.");return;
+    Console.WriteLine("BlockCircuit dedicated server: --bind 127.0.0.1 --port 25565 --world data/world.json --seed 2026 --run-seconds 0\nPassword: BLOCKCIRCUIT_SERVER_PASSWORD environment variable. Ctrl+C / SIGTERM saves and stops.\nConsole commands (type them, with or without the slash): help, list, say <text>, tp <player> <x y z | player>, spawn <player>, give <player> <item> [count], kick <player>, stop.");return;
 }
 try{
     string Option(string key,string fallback){int i=Array.IndexOf(args,key);return i<0?fallback:i+1<args.Length?args[i+1]:throw new ArgumentException("Missing value for "+key);}
@@ -27,6 +27,9 @@ try{
     using var stop=new CancellationTokenSource();
     ConsoleCancelEventHandler cancel=(_,e)=>{e.Cancel=true;stop.Cancel();};Console.CancelKeyPress+=cancel;
     using var term=OperatingSystem.IsWindows()?null:PosixSignalRegistration.Create(PosixSignal.SIGTERM,c=>{c.Cancel=true;stop.Cancel();});
+    var console=new OperatorCommands(world,host,host.Broadcast,stop.Cancel);
+    var typed=new System.Collections.Concurrent.ConcurrentQueue<string>();
+    new Thread(()=>{try{string? line;while((line=Console.In.ReadLine()) is not null)typed.Enqueue(line);}catch(IOException){}}){IsBackground=true,Name="console"}.Start();
     var timer=Stopwatch.StartNew();var clock=new GameClock();double previous=0,nextSave=60;
     Console.WriteLine($"READY TCP {address}:{host.Port}; 20 TPS; world={path}; guests<=8");
     try{
@@ -34,6 +37,8 @@ try{
             double now=timer.Elapsed.TotalSeconds;
             streamer.Update(position,2,yaw,pitch,host.InterestPositions);
             host.Pump(new(position,yaw,pitch));
+            while(typed.TryDequeue(out var entered)){var text=entered.Trim();if(text.Length==0)continue;foreach(var reply in CommandProcessor.Run(console,text.StartsWith('/')?text:"/"+text))if(reply.Length>0)Console.WriteLine(reply);}
+            foreach(var line in host.DrainChat())Console.WriteLine(line);
             clock.Advance(now-previous,_=>{world.Tick();world.Circuits.ProcessPending();});previous=now;
             if(streamer.LastError is {} error)throw new IOException("Terrain streaming failed.",error);
             if(host.Error is {} networkError)throw new IOException(networkError);

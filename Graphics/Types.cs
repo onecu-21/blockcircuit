@@ -28,8 +28,8 @@ public struct Camera3D
 /// <summary>GLFW key codes.</summary>
 public enum KeyboardKey
 {
-    Null = 0, Space = 32, One = 49, Two = 50,
-    A = 65, C = 67, D = 68, E = 69, H = 72, O = 79, Q = 81, S = 83, V = 86, W = 87, Y = 89, Z = 90,
+    Null = 0, Space = 32, Slash = 47, One = 49, Two = 50,
+    A = 65, C = 67, D = 68, E = 69, H = 72, O = 79, Q = 81, S = 83, T = 84, V = 86, W = 87, Y = 89, Z = 90,
     Escape = 256, Enter = 257, Tab = 258, Backspace = 259, Delete = 261, Right = 262, Left = 263, Down = 264, Up = 265,
     PageUp = 266, PageDown = 267, Home = 268, End = 269,
     F1 = 290, F2 = 291, F3 = 292, F4 = 293, F5 = 294, F6 = 295, F8 = 297, F10 = 299,
