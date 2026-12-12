@@ -1,6 +1,8 @@
 # Block Circuit — a .NET voxel sandbox
 
-> 한국어 문서는 [GitHub Wiki](https://github.com/onecu-21/blockcircuit/wiki)에 있습니다.
+English · [한국어](README.ko-KR.md)
+
+> More documentation in Korean is on the [GitHub Wiki](https://github.com/onecu-21/blockcircuit/wiki).
 
 Block Circuit is a 3D voxel game written in C# / .NET 10 and rendered with Vulkan. It has single-player, direct-IP multiplayer, mining, block building and lever / wire / lamp circuits. It is an independent prototype inspired by Minecraft and uses none of its code or assets.
 
